@@ -170,7 +170,7 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
         const localSaved = localStorage.getItem(`poshakh_goals_${currentMonthLabel}`)
         const localDesigns = localSaved ? (JSON.parse(localSaved).designsGoal || 10) : 10
 
-        fetch(`/api/finance/plan?month=${month}`, { cache: 'no-store' })
+        fetch(`/api/finance/plan?month=${month}`)
             .then(r => r.json())
             .then(j => {
                 const expected = Number(j?.plan?.expected_revenue) || 200000
@@ -192,14 +192,14 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
         const firstOfMonth = `${y}-${m}-01`
         const today = `${y}-${m}-${d}`
         // Month window
-        fetch(`/api/finance/meta/insights?from=${firstOfMonth}&to=${today}`, { cache: 'no-store' })
+        fetch(`/api/finance/meta/insights?from=${firstOfMonth}&to=${today}`)
             .then(r => r.json())
             .then(j => { if (j?.totals?.spend != null) setMonthAdSpend(Number(j.totals.spend) || 0) })
             .catch(() => {})
         // All-time window (Meta limits historical range; 37 months is Graph API cap).
         const past = new Date(now); past.setMonth(past.getMonth() - 36)
         const pastStr = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, '0')}-01`
-        fetch(`/api/finance/meta/insights?from=${pastStr}&to=${today}`, { cache: 'no-store' })
+        fetch(`/api/finance/meta/insights?from=${pastStr}&to=${today}`)
             .then(r => r.json())
             .then(j => { if (j?.totals?.spend != null) setAllTimeAdSpend(Number(j.totals.spend) || 0) })
             .catch(() => {})

@@ -37,7 +37,19 @@
         }
       ],
       "source": "/_next/static/(.*)"
+    },
+    {
+      "source": "/(.*\\.(?:png|jpg|jpeg|webp|svg|ico|mp3))",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
     }
   ],
-  "outputDirectory": ".next"
+  "outputDirectory": ".next",
+  "regions": [
+    "bom1"
+  ]
 }

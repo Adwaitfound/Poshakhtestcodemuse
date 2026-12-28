@@ -1,8 +1,25 @@
-// Images are compressed to WebP (800x800 max) when uploaded. Use the original
-// URL to avoid consuming the Pro plan's limited image-transformation quota.
+// Images are compressed to WebP (800x800 max) when uploaded. Lists should use
+// thumbUrl() so phones do not download the full image for a small card.
 export function imgUrl(url: string | null | undefined): string {
   if (!url) return ''
   return url
+}
+
+export function thumbUrl(url: string | null | undefined, width = 200): string {
+  if (!url) return ''
+  try {
+    const parsed = new URL(url)
+    const marker = '/storage/v1/object/public/'
+    const index = parsed.pathname.indexOf(marker)
+    if (index === -1) return url
+    parsed.pathname = `${parsed.pathname.slice(0, index)}/storage/v1/render/image/public/${parsed.pathname.slice(index + marker.length)}`
+    parsed.searchParams.set('width', String(width))
+    parsed.searchParams.set('quality', '70')
+    parsed.searchParams.set('resize', 'cover')
+    return parsed.toString()
+  } catch {
+    return url
+  }
 }
 
 export const FABRICS_TABLE = "fabrics";

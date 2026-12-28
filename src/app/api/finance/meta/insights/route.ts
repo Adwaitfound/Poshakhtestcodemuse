@@ -82,7 +82,7 @@ async function fetchAccountRows(
   return rows
 }
 
-export async function GET(req: NextRequest) {
+async function computeInsights(req: NextRequest) {
   if (!TOKEN || ACCOUNTS.length === 0) {
     return NextResponse.json({ ok: false, error: 'META_ACCESS_TOKEN or META_AD_ACCOUNT_IDS (or META_AD_ACCOUNT_ID) missing' }, { status: 500 })
   }
@@ -265,4 +265,26 @@ export async function GET(req: NextRequest) {
     console.error('Meta finance report failed:', error instanceof Error ? error.message : 'Unknown reporting error')
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : 'Finance reporting failed.' }, { status: 500 })
   }
+}
+
+// Meta + stored-order reporting changes slowly. Cache successful responses in
+// the warm function instance for 10 minutes; ?fresh=1 bypasses for checks.
+const insightsCache = new Map<string, { at: number; body: string }>()
+export async function GET(req: NextRequest) {
+  const url = new URL(req.url)
+  const fresh = url.searchParams.get('fresh') === '1'
+  url.searchParams.delete('fresh')
+  const key = url.search
+  const hit = insightsCache.get(key)
+  if (!fresh && hit && Date.now() - hit.at < 10 * 60_000) {
+    return new NextResponse(hit.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=60', 'X-Poshakh-Cache': 'hit' } })
+  }
+  const res = await computeInsights(req)
+  if (res.ok) {
+    const body = await res.clone().text()
+    if (insightsCache.size > 50) insightsCache.clear()
+    insightsCache.set(key, { at: Date.now(), body })
+    return new NextResponse(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=60', 'X-Poshakh-Cache': 'miss' } })
+  }
+  return res
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
-import { imgUrl } from './utils'
+import { thumbUrl } from './utils'
 
 // Shared module-level cache: used by both useImageMap (bulk fetch) and LazyImage (per-item fetch)
 // Any image fetched by either path is available to the other immediately.
@@ -19,7 +19,7 @@ function fetchAllImages(): Promise<void> {
     ]).then(([fabricsRes, samplesRes]) => {
         const rows = [...(fabricsRes.data || []), ...(samplesRes.data || [])]
         rows.forEach((r: { id: string; imageUrl?: string | null }) => {
-            if (r.imageUrl) sharedImageCache.set(r.id, imgUrl(r.imageUrl))
+            if (r.imageUrl) sharedImageCache.set(r.id, thumbUrl(r.imageUrl, 400))
         })
     })
     return fetchAllPromise

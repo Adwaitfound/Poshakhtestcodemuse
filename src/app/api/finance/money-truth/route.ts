@@ -1,0 +1,409 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { getSessionUser } from '@/lib/server-auth'
+import { indiaDate } from '@/lib/offline-order-dates'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim()
+const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
+const db = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null
+
+const n = (v: unknown) => {
+  const x = Number(String(v ?? '').replace(/[^0-9.\-]/g, ''))
+  return Number.isFinite(x) ? x : 0
+}
+const r2 = (v: number) => Math.round(v * 100) / 100
+const dayMs = 86400_000
+
+function channelOf(platform: unknown, source: unknown): string {
+  const s = `${platform || ''} ${source || ''}`.toLowerCase()
+  if (s.includes('myntra')) return 'Myntra'
+  if (s.includes('amazon')) return 'Amazon'
+  if (s.includes('flipkart')) return 'Flipkart'
+  if (s.includes('ajio')) return 'AJIO'
+  if (s.includes('nykaa')) return 'Nykaa'
+  if (s.includes('row') || s.includes('ukposhakh') || s.includes('international')) return 'ROW / International'
+  if (s.includes('shopify') || s.includes('shopdeck') || s.includes('shiprocket') || s.includes('d2c')) return 'D2C Website'
+  if (s.includes('fc') || s.includes('baner') || s.includes('store') || s.includes('offline')) return 'Offline / Other'
+  return 'Other Online'
+}
+
+type Agg = {
+  channel: string; orders: number; units: number; revenue: number; knownCost: number
+  costedOrders: number; missingCostOrders: number; returns: number; returnRevenue: number
+  discounts: number; shipping: number; adsAllocated: number
+}
+const newAgg = (channel: string): Agg => ({
+  channel, orders: 0, units: 0, revenue: 0, knownCost: 0, costedOrders: 0,
+  missingCostOrders: 0, returns: 0, returnRevenue: 0, discounts: 0, shipping: 0, adsAllocated: 0,
+})
+
+async function pageAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, cap = 10000): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; from < cap; from += 1000) {
+    const { data, error } = await build(from, Math.min(from + 999, cap - 1))
+    if (error) throw new Error(error.message)
+    out.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
+  return out
+}
+
+const cache = new Map<string, { at: number; body: string }>()
+
+export async function GET(request: NextRequest) {
+  const session = getSessionUser(request)
+  if (!session) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  if (!['admin', 'owner'].includes(session.role)) return NextResponse.json({ error: 'Administrator access required' }, { status: 403 })
+  if (!db) return NextResponse.json({ error: 'Money Truth service unavailable' }, { status: 503 })
+
+  const daysParam = Number(request.nextUrl.searchParams.get('days') || 30)
+  const days = [7, 30, 90].includes(daysParam) ? daysParam : 30
+  const fresh = request.nextUrl.searchParams.get('fresh') === '1'
+  const cacheKey = `days=${days}`
+  const hit = cache.get(cacheKey)
+  if (!fresh && hit && Date.now() - hit.at < 5 * 60_000) {
+    return new NextResponse(hit.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=60', 'X-Poshakh-Cache': 'hit' } })
+  }
+
+  const today = indiaDate()
+  const fromDate = indiaDate(new Date(Date.now() - (days - 1) * dayMs))
+  const fromTs = `${fromDate}T00:00:00+05:30`
+  const warnings: string[] = []
+
+  // ── Online orders ──────────────────────────────────────────────────────────
+  const orderCols = 'id,orderNumber,createdAt,orderDate,platform,source,status,quantity,outfitName,size,finalSellingPrice,orderTotal,discount,fabricCost,stitchingCost,productionCostPerPiece,acquisitionCost,codCharge,shippingCost,deliveryCost,otherExpenses,paymentMethod,codRemittanceDate,returnedAt,items'
+  let orders: any[] = []
+  try {
+    orders = await pageAll((f, t) => db.from('production_orders').select(orderCols)
+      .or(`and(createdAt.gte.${fromTs}),and(createdAt.is.null,orderDate.gte.${fromDate})`)
+      .order('created_at', { ascending: false, nullsFirst: false }).range(f, t))
+  } catch (e) {
+    warnings.push(`Online orders could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`)
+  }
+
+  // ── Offline bills + barcode cost ───────────────────────────────────────────
+  let bills: any[] = []
+  const billCost = new Map<string, { cost: number; pieces: number; uncosted: number }>()
+  try {
+    bills = await pageAll((f, t) => db.from('offline_orders').select('id,data,list_data,created_at')
+      .gte('created_at', fromTs).order('created_at', { ascending: false }).range(f, t), 5000)
+    const billIds = bills.map(b => b.id)
+    const events: any[] = []
+    for (let i = 0; i < billIds.length; i += 200) {
+      const { data, error } = await db.from('inventory_events')
+        .select('reference_id,inventory_unit_id,quantity_delta')
+        .eq('reference_type', 'offline_bill').in('reference_id', billIds.slice(i, i + 200))
+        .in('event_type', ['sold', 'quantity_adjustment'])
+      if (error) throw new Error(error.message)
+      events.push(...(data || []))
+    }
+    const unitIds = Array.from(new Set(events.map(e => e.inventory_unit_id).filter(Boolean)))
+    const units = new Map<string, any>()
+    for (let i = 0; i < unitIds.length; i += 200) {
+      const { data, error } = await db.from('inventory_units').select('id,unit_cost,cost_status').in('id', unitIds.slice(i, i + 200))
+      if (error) throw new Error(error.message)
+      for (const u of data || []) units.set(u.id, u)
+    }
+    for (const e of events) {
+      const cur = billCost.get(e.reference_id) || { cost: 0, pieces: 0, uncosted: 0 }
+      const qty = Math.abs(n(e.quantity_delta)) || 1
+      const unit = units.get(e.inventory_unit_id)
+      cur.pieces += qty
+      if (unit?.cost_status === 'set' && unit.unit_cost !== null) cur.cost += n(unit.unit_cost) * qty
+      else cur.uncosted += qty
+      billCost.set(e.reference_id, cur)
+    }
+  } catch (e) {
+    warnings.push(`Offline bills/costs could not be fully loaded: ${e instanceof Error ? e.message : 'unknown error'}`)
+  }
+
+  // ── Meta ad spend for the period (allocated to D2C) ───────────────────────
+  let metaSpend = 0
+  let metaSpendKnown = false
+  try {
+    const token = (process.env.META_ACCESS_TOKEN || '').trim()
+    const accounts = Array.from(new Set((process.env.META_AD_ACCOUNT_IDS || process.env.META_AD_ACCOUNT_ID || '').split(',').map(s => s.trim()).filter(Boolean)))
+    const version = (process.env.META_API_VERSION || 'v20.0').trim()
+    if (token && accounts.length) {
+      const range = encodeURIComponent(JSON.stringify({ since: fromDate, until: today }))
+      const totals = await Promise.all(accounts.map(async account => {
+        const res = await fetch(`https://graph.facebook.com/${version}/${account}/insights?fields=spend&time_range=${range}&level=account&limit=1&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15000) })
+        const json: any = await res.json()
+        if (!res.ok || json.error) throw new Error('Meta spend unavailable')
+        return (json.data || []).reduce((s: number, row: any) => s + n(row.spend), 0)
+      }))
+      metaSpend = totals.reduce((s, v) => s + v, 0)
+      metaSpendKnown = true
+    } else {
+      warnings.push('Meta ad spend is not configured in this environment, so D2C contribution excludes ads.')
+    }
+  } catch {
+    warnings.push('Meta ad spend could not be fetched, so D2C contribution excludes ads for this view.')
+  }
+
+  // ── Channel P&L + SKU contribution + settlement ageing ────────────────────
+  const channels = new Map<string, Agg>()
+  const skus = new Map<string, { name: string; channel: string; units: number; revenue: number; knownCost: number; missingCostUnits: number; returns: number }>()
+  const ageing = [
+    { bucket: '0–7 days', orders: 0, amount: 0 },
+    { bucket: '8–15 days', orders: 0, amount: 0 },
+    { bucket: '16–30 days', orders: 0, amount: 0 },
+    { bucket: '30+ days', orders: 0, amount: 0 },
+  ]
+  const ageBucket = (dateStr: string) => {
+    const age = Math.floor((Date.parse(today) - Date.parse(dateStr.slice(0, 10))) / dayMs)
+    return age <= 7 ? 0 : age <= 15 ? 1 : age <= 30 ? 2 : 3
+  }
+  let settlementProxyOrders = 0
+
+  for (const o of orders) {
+    const status = String(o.status || '').toLowerCase()
+    if (status.includes('cancel')) continue
+    const channel = channelOf(o.platform, o.source)
+    const agg = channels.get(channel) || newAgg(channel)
+    channels.set(channel, agg)
+    const revenue = (n(o.finalSellingPrice) || n(o.orderTotal)) - n(o.discount)
+    const qty = Math.max(1, Math.round(n(o.quantity) || 1))
+    const fabric = n(o.fabricCost); const stitch = n(o.stitchingCost)
+    const production = fabric === 0 && stitch === 0 ? n(o.productionCostPerPiece) * qty : 0
+    const productCost = fabric + stitch + production
+    const fulfilCost = n(o.acquisitionCost) + n(o.codCharge) + n(o.shippingCost) + n(o.deliveryCost) + n(o.otherExpenses)
+    const isReturn = status.includes('return') || !!o.returnedAt
+    if (isReturn) {
+      agg.returns += 1; agg.returnRevenue += revenue
+    } else if (revenue > 0) {
+      agg.orders += 1; agg.units += qty; agg.revenue += revenue
+      agg.discounts += n(o.discount); agg.shipping += n(o.shippingCost) + n(o.deliveryCost)
+      agg.knownCost += productCost + fulfilCost
+      if (productCost > 0) agg.costedOrders += 1; else agg.missingCostOrders += 1
+
+      const skuName = String(o.outfitName || o.items || 'Unnamed product').slice(0, 90)
+      const skuKey = `${channel}|${skuName}`
+      const sku = skus.get(skuKey) || { name: skuName, channel, units: 0, revenue: 0, knownCost: 0, missingCostUnits: 0, returns: 0 }
+      sku.units += qty; sku.revenue += revenue; sku.knownCost += productCost + fulfilCost
+      if (productCost <= 0) sku.missingCostUnits += qty
+      skus.set(skuKey, sku)
+
+      // Settlement proxy: COD not remitted, or marketplace order with no remittance marker.
+      const isCod = /cod|cash on delivery/i.test(String(o.paymentMethod || ''))
+      const isMarketplace = ['Myntra', 'Amazon', 'Flipkart', 'AJIO', 'Nykaa'].includes(channel)
+      if (!o.codRemittanceDate && (isCod || isMarketplace)) {
+        const dateStr = String(o.createdAt || o.orderDate || today)
+        const bucket = ageing[ageBucket(dateStr)]
+        bucket.orders += 1; bucket.amount += revenue
+        settlementProxyOrders += 1
+      }
+    }
+  }
+
+  let offlineUncostedBills = 0
+  for (const bill of bills) {
+    const data = bill.data || bill.list_data || {}
+    if (String(data.status || '').toLowerCase().includes('cancel')) continue
+    const store = String(data.storeId || '').toLowerCase()
+    const channel = store === 'br' ? 'Store — Baner (BR)' : store === 'fc' ? 'Store — FC Road' : 'Store — Offline'
+    const agg = channels.get(channel) || newAgg(channel)
+    channels.set(channel, agg)
+    const revenue = n(data.totalBill ?? data.totalAmount)
+    if (revenue <= 0) continue
+    const costInfo = billCost.get(bill.id)
+    const itemsQty = Array.isArray(data.items) ? data.items.reduce((s: number, i: any) => s + (n(i.qty) || 1), 0) : 0
+    agg.orders += 1
+    agg.units += costInfo?.pieces || itemsQty || 1
+    agg.revenue += revenue
+    agg.discounts += n(data.discountTotal)
+    if (costInfo && costInfo.pieces > 0 && costInfo.uncosted === 0) {
+      agg.knownCost += costInfo.cost; agg.costedOrders += 1
+    } else {
+      agg.missingCostOrders += 1; offlineUncostedBills += 1
+      if (costInfo) agg.knownCost += costInfo.cost
+    }
+    if (Array.isArray(data.items)) {
+      for (const item of data.items) {
+        const name = String(item.itemName || item.name || 'Store item').slice(0, 90)
+        const skuKey = `${channel}|${name}`
+        const sku = skus.get(skuKey) || { name, channel, units: 0, revenue: 0, knownCost: 0, missingCostUnits: 0, returns: 0 }
+        const qty = Math.max(1, Math.round(n(item.qty) || 1))
+        sku.units += qty; sku.revenue += n(item.price) * qty
+        if (!costInfo || costInfo.uncosted > 0) sku.missingCostUnits += qty
+        skus.set(skuKey, sku)
+      }
+    }
+  }
+
+  if (metaSpendKnown && metaSpend > 0) {
+    const d2c = channels.get('D2C Website') || newAgg('D2C Website')
+    d2c.adsAllocated = metaSpend
+    channels.set('D2C Website', d2c)
+  }
+
+  const channelRows = Array.from(channels.values()).map(a => ({
+    ...a,
+    revenue: r2(a.revenue), knownCost: r2(a.knownCost), discounts: r2(a.discounts),
+    shipping: r2(a.shipping), adsAllocated: r2(a.adsAllocated), returnRevenue: r2(a.returnRevenue),
+    contribution: r2(a.revenue - a.knownCost - a.adsAllocated),
+    contributionPct: a.revenue > 0 ? r2(((a.revenue - a.knownCost - a.adsAllocated) / a.revenue) * 100) : 0,
+    costCoveragePct: a.orders > 0 ? r2((a.costedOrders / a.orders) * 100) : 0,
+    verified: a.orders > 0 && a.costedOrders / a.orders >= 0.95,
+  })).sort((a, b) => b.revenue - a.revenue)
+
+  const skuRows = Array.from(skus.values()).map(s => ({
+    ...s, revenue: r2(s.revenue), knownCost: r2(s.knownCost),
+    contribution: r2(s.revenue - s.knownCost),
+    contributionPerUnit: s.units > 0 ? r2((s.revenue - s.knownCost) / s.units) : 0,
+  }))
+  const topSkus = [...skuRows].sort((a, b) => b.contribution - a.contribution).slice(0, 15)
+  const bottomSkus = [...skuRows].filter(s => s.missingCostUnits === 0).sort((a, b) => a.contribution - b.contribution).slice(0, 10)
+
+  // ── Cost-completeness queue ────────────────────────────────────────────────
+  let pendingUnits: any[] = []
+  let totalUnits = 0
+  try {
+    const { count } = await db.from('inventory_units').select('id', { count: 'exact', head: true })
+    totalUnits = count || 0
+    pendingUnits = await pageAll((f, t) => db.from('inventory_units')
+      .select('id,product_id,unit_type,location_type,status,created_at,metadata')
+      .eq('cost_status', 'pending').order('created_at', { ascending: true }).range(f, t), 5000)
+  } catch (e) {
+    warnings.push(`Cost queue could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`)
+  }
+  const pendingByProduct = new Map<string, { productId: string; units: number; oldest: string; locations: Set<string> }>()
+  for (const u of pendingUnits) {
+    const pid = String(u.product_id || 'unknown')
+    const cur = pendingByProduct.get(pid) || { productId: pid, units: 0, oldest: String(u.created_at || ''), locations: new Set<string>() }
+    cur.units += 1
+    if (u.location_type) cur.locations.add(String(u.location_type))
+    pendingByProduct.set(pid, cur)
+  }
+  // Resolve product names where possible.
+  const productIds = Array.from(pendingByProduct.keys()).filter(id => id !== 'unknown').slice(0, 200)
+  const productNames = new Map<string, string>()
+  if (productIds.length) {
+    try {
+      const { data } = await db.from('fabrics').select('id,name,sku').in('id', productIds)
+      for (const row of data || []) productNames.set(row.id, row.sku ? `${row.name} (${row.sku})` : row.name)
+    } catch { /* names are optional */ }
+  }
+  const costQueue = Array.from(pendingByProduct.values())
+    .map(row => ({
+      product: productNames.get(row.productId) || row.productId,
+      units: row.units,
+      oldest: row.oldest ? row.oldest.slice(0, 10) : '',
+      ageDays: row.oldest ? Math.max(0, Math.floor((Date.now() - Date.parse(row.oldest)) / dayMs)) : null,
+      locations: Array.from(row.locations),
+    }))
+    .sort((a, b) => b.units - a.units).slice(0, 25)
+
+  const totalOrders = channelRows.reduce((s, c) => s + c.orders, 0)
+  const costedOrders = channelRows.reduce((s, c) => s + c.costedOrders, 0)
+  const costCoveragePct = totalOrders > 0 ? r2((costedOrders / totalOrders) * 100) : 0
+
+  // ── Payables + bank + 13-week cashflow ────────────────────────────────────
+  let payables: { code: string; total: number; paid: number; balance: number; dueDate: string }[] = []
+  try {
+    const [{ data: invoices }, { data: payments }] = await Promise.all([
+      db.from('purchase_invoices').select('id,code,total,due_date,payment_type'),
+      db.from('purchase_invoice_payments').select('invoice_id,amount'),
+    ])
+    const paidBy = new Map<string, number>()
+    for (const p of payments || []) paidBy.set(p.invoice_id, (paidBy.get(p.invoice_id) || 0) + n(p.amount))
+    payables = (invoices || []).map((inv: any) => ({
+      code: inv.code || inv.id, total: n(inv.total), paid: paidBy.get(inv.id) || 0,
+      balance: r2(n(inv.total) - (paidBy.get(inv.id) || 0)), dueDate: String(inv.due_date || ''),
+    })).filter(p => p.balance > 0)
+  } catch (e) {
+    warnings.push(`Vendor payables could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`)
+  }
+
+  let openingBalance: number | null = null
+  let weeklyInflowRunRate = 0
+  let weeklyOutflowRunRate = 0
+  let bankAccounts: { account: string; balance: number; asOf: string }[] = []
+  try {
+    const since = indiaDate(new Date(Date.now() - 56 * dayMs))
+    const txns = await pageAll((f, t) => db.from('bank_transactions')
+      .select('txn_date,debit,credit,balance,account,is_revenue,is_owner_capital,is_internal_transfer,category')
+      .gte('txn_date', since).order('txn_date', { ascending: false }).range(f, t), 20000)
+    const latest = new Map<string, { balance: number; asOf: string }>()
+    let inflow = 0; let outflow = 0
+    for (const t of txns) {
+      const account = String(t.account || 'Bank')
+      if (t.balance !== null && t.balance !== undefined && !latest.has(account)) {
+        latest.set(account, { balance: n(t.balance), asOf: String(t.txn_date) })
+      }
+      if (t.is_internal_transfer || t.is_owner_capital) continue
+      if (t.is_revenue) inflow += n(t.credit)
+      else outflow += n(t.debit)
+    }
+    bankAccounts = Array.from(latest.entries()).map(([account, v]) => ({ account, balance: r2(v.balance), asOf: v.asOf }))
+    if (bankAccounts.length) openingBalance = r2(bankAccounts.reduce((s, a) => s + a.balance, 0))
+    weeklyInflowRunRate = r2(inflow / 8)
+    weeklyOutflowRunRate = r2(outflow / 8)
+  } catch (e) {
+    warnings.push(`Bank transactions could not be loaded for cashflow: ${e instanceof Error ? e.message : 'unknown error'}`)
+  }
+
+  const overduePayables = payables.filter(p => p.dueDate && p.dueDate < today)
+  const cashflow: { week: number; starts: string; expectedInflow: number; runRateOutflow: number; knownPayablesDue: number; projectedBalance: number | null }[] = []
+  let running = openingBalance
+  for (let week = 1; week <= 13; week++) {
+    const start = new Date(Date.parse(today) + (week - 1) * 7 * dayMs)
+    const end = new Date(Date.parse(today) + week * 7 * dayMs)
+    const due = payables.filter(p => {
+      if (!p.dueDate) return week === 1
+      const dueMs = Date.parse(p.dueDate)
+      return week === 1 ? dueMs < end.getTime() : dueMs >= start.getTime() && dueMs < end.getTime()
+    }).reduce((s, p) => s + p.balance, 0)
+    // Known payables are shown separately; projection uses run-rate outflow plus
+    // overdue payables in week 1 only, to avoid double-counting future vendor spend.
+    const extra = week === 1 ? overduePayables.reduce((s, p) => s + p.balance, 0) : 0
+    if (running !== null) running = r2(running + weeklyInflowRunRate - weeklyOutflowRunRate - extra)
+    cashflow.push({
+      week, starts: start.toISOString().slice(0, 10),
+      expectedInflow: weeklyInflowRunRate, runRateOutflow: weeklyOutflowRunRate,
+      knownPayablesDue: r2(due), projectedBalance: running,
+    })
+  }
+
+  const totals = {
+    revenue: r2(channelRows.reduce((s, c) => s + c.revenue, 0)),
+    knownCost: r2(channelRows.reduce((s, c) => s + c.knownCost, 0)),
+    adsAllocated: r2(metaSpendKnown ? metaSpend : 0),
+    contribution: r2(channelRows.reduce((s, c) => s + c.contribution, 0)),
+    orders: totalOrders,
+    units: channelRows.reduce((s, c) => s + c.units, 0),
+    costCoveragePct,
+    verified: costCoveragePct >= 95,
+    settlementPending: r2(ageing.reduce((s, b) => s + b.amount, 0)),
+    settlementOrders: settlementProxyOrders,
+    payablesDue: r2(payables.reduce((s, p) => s + p.balance, 0)),
+    overduePayables: r2(overduePayables.reduce((s, p) => s + p.balance, 0)),
+    openingBalance,
+  }
+
+  const body = JSON.stringify({
+    ok: true, days, from: fromDate, to: today, generatedAt: new Date().toISOString(),
+    totals, channels: channelRows, topSkus, bottomSkus,
+    costQueue: {
+      pendingUnits: pendingUnits.length, totalUnits,
+      pendingPct: totalUnits > 0 ? r2((pendingUnits.length / totalUnits) * 100) : 0,
+      offlineUncostedBills, rows: costQueue,
+    },
+    settlementAgeing: ageing.map(b => ({ ...b, amount: r2(b.amount) })),
+    cashflow, bankAccounts,
+    payables: payables.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 25),
+    assumptions: [
+      'Contribution = revenue − known product/fulfilment cost − Meta ads allocated to D2C. It is unverified until cost coverage reaches 95%.',
+      'Settlement ageing is a proxy: COD orders without a remittance date plus marketplace orders without a settlement marker. Match payouts before treating it as receivable.',
+      'Cashflow inflow/outflow run-rates are the last 8 weeks of categorised bank revenue and debits, excluding owner capital and internal transfers.',
+      'Known vendor payables are shown by due week. Only overdue payables are deducted in week 1 of the projection to avoid double-counting future vendor spend already inside the run-rate.',
+      openingBalance === null ? 'Opening bank balance is unavailable because no bank balance rows were found.' : 'Opening balance is the latest imported balance per bank account; it may be stale if statements are not current.',
+    ],
+    warnings,
+  })
+  cache.set(cacheKey, { at: Date.now(), body })
+  return new NextResponse(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=60', 'X-Poshakh-Cache': 'miss' } })
+}

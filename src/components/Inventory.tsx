@@ -5,7 +5,7 @@ import { useMemo, useState, useRef, useEffect } from 'react'
 import { Search, Plus, Tags, Printer, AlertTriangle, X, Check, Pencil, Save, Trash2, Package, Download, History, Camera } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { createUuid } from '@/lib/create-uuid'
-import { STOCK_BREAKDOWN_TEMPLATE, SIZE_ORDER, uploadImage, imgUrl } from '@/lib/utils'
+import { STOCK_BREAKDOWN_TEMPLATE, SIZE_ORDER, uploadImage, imgUrl, thumbUrl } from '@/lib/utils'
 
 import { sharedImageCache, useImageMap } from '@/lib/useImageMap'
 import { logStockChange } from '@/lib/stockHistory'
@@ -41,8 +41,8 @@ function LazyImage({ itemId, table = 'fabrics', alt = '' }: { itemId: string, ta
             if (cancelled) return
             const url = data?.imageUrl
             if (url) {
-                lazyImageCache.set(itemId, imgUrl(url))
-                setImgSrc(imgUrl(url))
+                lazyImageCache.set(itemId, thumbUrl(url, 400))
+                setImgSrc(thumbUrl(url, 400))
             }
         }, { rootMargin: '300px' })
         obs.observe(el)
@@ -55,7 +55,7 @@ function LazyImage({ itemId, table = 'fabrics', alt = '' }: { itemId: string, ta
                 <img
                     src={imgSrc}
                     alt={alt}
-                    className={`w-full h-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+                    decoding="async" className={`w-full h-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
                     onLoad={() => setLoaded(true)}
                 />
             )}
@@ -398,7 +398,7 @@ function EditItemModal({ item, inventoryItems, vendors = [], onClose, onDataChan
                     <div className="flex gap-3 items-center">
                         <div className="w-20 h-20 bg-gray-800 rounded-xl overflow-hidden border-2 border-gray-700 relative">
                             {editImageFile ? <img loading="lazy" src={URL.createObjectURL(editImageFile)} alt="" className="w-full h-full object-cover" />
-                                : (item.image_url || item.imageUrl) ? <img loading="lazy" src={imgUrl(item.image_url || item.imageUrl)} alt="" className="w-full h-full object-cover" />
+                                : (item.image_url || item.imageUrl) ? <img loading="lazy" decoding="async" src={thumbUrl(item.image_url || item.imageUrl, 200)} onError={e => { const el = e.currentTarget; const original = imgUrl(item.image_url || item.imageUrl); if (el.src !== original) el.src = original }} alt="" className="w-full h-full object-cover" />
                                     : <div className="flex items-center justify-center h-full text-gray-500 text-2xl">{isFabric ? '🧵' : isJewellery ? '💍' : isSaree ? '🥻' : '👗'}</div>}
                             <button type="button" onClick={() => editImageRef.current?.click()}
                                 className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
@@ -1413,7 +1413,7 @@ export default function Inventory({
                                             {linkedOutfits.slice(0, 3).map(o => {
                                                 const oImg = o.image_url || o.imageUrl
                                                 return oImg ? (
-                                                    <img loading="lazy" key={o.id} src={imgUrl(oImg)} className="w-5 h-5 rounded object-cover border border-white/30 flex-shrink-0" alt={o.name} />
+                                                    <img loading="lazy" decoding="async" key={o.id} src={thumbUrl(oImg, 80)} onError={e => { const el = e.currentTarget; const original = imgUrl(oImg); if (el.src !== original) el.src = original }} className="w-5 h-5 rounded object-cover border border-white/30 flex-shrink-0" alt={o.name} />
                                                 ) : (
                                                     <div key={o.id} className="w-5 h-5 rounded bg-amber-800 flex-shrink-0 flex items-center justify-center text-[8px] text-white font-bold">👗</div>
                                                 )
@@ -1472,7 +1472,7 @@ export default function Inventory({
                                     {linkedFabric && (
                                         <div className="flex items-center gap-1.5 mt-1">
                                             {(linkedFabric.image_url || linkedFabric.imageUrl) ? (
-                                                <img loading="lazy" src={imgUrl(linkedFabric.image_url || linkedFabric.imageUrl)} className="w-5 h-5 rounded object-cover border border-white/30 flex-shrink-0" alt={linkedFabric.name} />
+                                                <img loading="lazy" decoding="async" src={thumbUrl(linkedFabric.image_url || linkedFabric.imageUrl, 80)} onError={e => { const el = e.currentTarget; const original = imgUrl(linkedFabric.image_url || linkedFabric.imageUrl); if (el.src !== original) el.src = original }} className="w-5 h-5 rounded object-cover border border-white/30 flex-shrink-0" alt={linkedFabric.name} />
                                             ) : (
                                                 <div className="w-5 h-5 rounded bg-indigo-800 flex-shrink-0 flex items-center justify-center text-[8px] text-white font-bold">🧵</div>
                                             )}

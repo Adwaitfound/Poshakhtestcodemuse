@@ -12,20 +12,21 @@ import {
   MenuIcon, RefreshIcon, ClockIcon,
   type TabConfig,
 } from '@/components/Icons'
-import Dashboard from '@/components/Dashboard'
-import Inventory from '@/components/Inventory'
-import Orders from '@/components/Orders'
-import Customers from '@/components/Customers'
-import Vendors from '@/components/Vendors'
-import PurchaseInvoices from '@/components/PurchaseInvoices'
-import SalesTrends from '@/components/SalesTrends'
-import FinancialInsights from '@/components/FinancialInsights'
-import Finance from '@/components/Finance'
-import StockHistory from '@/components/StockHistory'
-import IntegrationsSettings from '@/components/IntegrationsSettings'
-import OnlineSkuMaster from '@/components/OnlineSkuMaster'
-import Samples from '@/components/Samples'
-import AddItem from '@/components/AddItem'
+const Dashboard = React.lazy(() => import('@/components/Dashboard'))
+const Inventory = React.lazy(() => import('@/components/Inventory'))
+const Orders = React.lazy(() => import('@/components/Orders'))
+const Customers = React.lazy(() => import('@/components/Customers'))
+const Vendors = React.lazy(() => import('@/components/Vendors'))
+const PurchaseInvoices = React.lazy(() => import('@/components/PurchaseInvoices'))
+const SalesTrends = React.lazy(() => import('@/components/SalesTrends'))
+const FinancialInsights = React.lazy(() => import('@/components/FinancialInsights'))
+const Finance = React.lazy(() => import('@/components/Finance'))
+const MoneyTruth = React.lazy(() => import('@/components/MoneyTruth'))
+const StockHistory = React.lazy(() => import('@/components/StockHistory'))
+const IntegrationsSettings = React.lazy(() => import('@/components/IntegrationsSettings'))
+const OnlineSkuMaster = React.lazy(() => import('@/components/OnlineSkuMaster'))
+const Samples = React.lazy(() => import('@/components/Samples'))
+const AddItem = React.lazy(() => import('@/components/AddItem'))
 import BarcodeScanListener from '@/components/BarcodeScanListener'
 import InventoryUnitScanModal from '@/components/InventoryUnitScanModal'
 import BatchScanPanel, { type BatchScanEntry } from '@/components/BatchScanPanel'
@@ -36,7 +37,7 @@ import QRCode from 'qrcode'
 import type { OnlineSkuVariant, OnlineSkuChannel } from '@/lib/online-sku'
 import { MASTER_OFFLINE_PAUSED } from '@/lib/offline-maintenance'
 import OfflineMaintenance from '@/components/OfflineMaintenance'
-import OperationsWorkspace from '@/components/OperationsWorkspace'
+const OperationsWorkspace = React.lazy(() => import('@/components/OperationsWorkspace'))
 import { isOperationsManager } from '@/lib/team-access'
 
 const OfflineStoreLazy = React.lazy(() => import('@/components/OfflineStore'))
@@ -71,7 +72,7 @@ function VendorsTab({ isAdmin, children }: { isAdmin: boolean; children: React.R
           <button key={key} role="tab" aria-selected={view === key} type="button" onClick={() => setView(key)} className={`rounded-full px-4 py-2 text-xs font-bold ${view === key ? 'bg-lime-400 text-emerald-950' : 'border border-gray-600 text-gray-200'}`}>{text}</button>
         ))}
       </div>
-      {view === 'invoices' ? <PurchaseInvoices /> : children}
+      {view === 'invoices' ? <React.Suspense fallback={<p className="text-lime-300">Loading invoices…</p>}><PurchaseInvoices /></React.Suspense> : children}
     </div>
   )
 }
@@ -197,6 +198,8 @@ export default function HomePage() {
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const [inventoryItems, setInventoryItems] = useState<any[]>([])
   const [allOrders, setAllOrders] = useState<any[]>([])
+  const [ordersHasMore, setOrdersHasMore] = useState(false)
+  const [ordersLoadingMore, setOrdersLoadingMore] = useState(false)
   const [vendors, setVendors] = useState<any[]>([])
   const [productionBatches, setProductionBatches] = useState<any[]>([])
   const [onlineSkuVariants, setOnlineSkuVariants] = useState<OnlineSkuVariant[]>([])
@@ -340,21 +343,22 @@ export default function HomePage() {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [inv, ord, vend, batches] = await Promise.all([
+      const [inv, ord, vend, batches, skuResponse] = await Promise.all([
         supabase.from(FABRICS_TABLE).select(FABRICS_META),
-        supabase.from(ORDERS_TABLE).select(ORDERS_META).order('created_at', { ascending: false, nullsFirst: false }).limit(5000),
+        supabase.from(ORDERS_TABLE).select(ORDERS_META).order('created_at', { ascending: false, nullsFirst: false }).range(0, 499),
         supabase.from('vendors').select('*'),
         supabase.from('production_batches').select(BATCHES_META),
+        fetch('/api/online-sku-master/catalogue').catch(() => null),
       ])
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setInventoryItems((inv.data || []).filter((d: any) => d && d.name).map(normalizeInventoryItem))
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setAllOrders((ord.data || []).filter((d: any) => d && (d.orderNumber || d.order_number || d.customerName || d.customer_name)).map(normalizeOrder))
+      setOrdersHasMore((ord.data || []).length >= 500)
       setVendors(vend.data || [])
       setProductionBatches(batches.data || [])
-      const skuResponse = await fetch('/api/online-sku-master/catalogue', { cache: 'no-store' })
-      const skuData = await skuResponse.json()
-      if (!skuResponse.ok) {
+      const skuData = skuResponse ? await skuResponse.json().catch(() => ({})) : {}
+      if (!skuResponse?.ok) {
         setOnlineSkuVariants([])
         setOnlineSkuChannels([])
         setOnlineSkuError(skuData.error || 'Could not load online standard SKUs. Legacy identifiers are still shown.')
@@ -370,6 +374,25 @@ export default function HomePage() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const loadMoreOrders = useCallback(async () => {
+    if (ordersLoadingMore || !ordersHasMore) return
+    setOrdersLoadingMore(true)
+    try {
+      const from = allOrders.length
+      const { data } = await supabase.from(ORDERS_TABLE).select(ORDERS_META)
+        .order('created_at', { ascending: false, nullsFirst: false }).range(from, from + 499)
+      const rows = (data || []).filter((d: any) => d && (d.orderNumber || d.order_number || d.customerName || d.customer_name)).map(normalizeOrder)
+      setAllOrders(prev => {
+        const seen = new Set(prev.map((o: any) => o.id))
+        return [...prev, ...rows.filter((o: any) => !seen.has(o.id))]
+      })
+      setOrdersHasMore((data || []).length >= 500)
+    } finally {
+      setOrdersLoadingMore(false)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allOrders.length, ordersHasMore, ordersLoadingMore])
 
   useEffect(() => {
     if (userProfile && userProfile.role !== 'fc' && !workspacePaused) loadAllData()
@@ -457,7 +480,7 @@ export default function HomePage() {
   if (!userProfile) {
     return <LoginScreen />
   }
-  if (isOperationsManager(authProfile) && authProfile) return <OperationsWorkspace profile={authProfile} />
+  if (isOperationsManager(authProfile) && authProfile) return <React.Suspense fallback={<div className="flex min-h-screen items-center justify-center text-lime-300">Loading operations…</div>}><OperationsWorkspace profile={authProfile} /></React.Suspense>
 
   // ──── Role-based routing ────
   if (userProfile.role === 'fc') {
@@ -504,6 +527,7 @@ export default function HomePage() {
               { id: 'trends', label: 'Trends', icon: TrendingUpIcon },
               { id: 'financial', label: 'Financial', icon: TrendingUpIcon },
               { id: 'finance', label: 'Finance', icon: TrendingUpIcon },
+              { id: 'money_truth', label: 'Money Truth', icon: TrendingUpIcon },
             ]
           : []),
       ]
@@ -689,6 +713,7 @@ export default function HomePage() {
         ) : (
           <>
         {['admin', 'owner'].includes(userProfile.role) && !['vendors', 'tailor_floor'].includes(activeTab) && <PurchaseAlerts onOpen={() => setActiveTab('vendors')} />}
+        <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading…</p>}>
         {activeTab === 'home' && (
           <TabBoundary label="Home"><Dashboard allOrders={allOrders} inventoryItems={inventoryItems} userRole={userProfile.role} /></TabBoundary>
         )}
@@ -719,6 +744,10 @@ export default function HomePage() {
         )}
         {activeTab === 'orders' && (
           <TabBoundary label="Orders">
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-gray-700 bg-gray-900 p-3 text-sm text-gray-200">
+              <span>Showing latest <b>{allOrders.length}</b> orders{ordersHasMore ? ' — older orders load on demand for speed.' : '.'}</span>
+              {ordersHasMore && <button type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()} className="ml-auto rounded-lg bg-lime-400 px-3 py-1.5 text-xs font-bold text-black disabled:opacity-50">{ordersLoadingMore ? 'Loading…' : 'Load 500 older orders'}</button>}
+            </div>
             <Orders
               allOrders={allOrders}
               inventoryItems={inventoryItems}
@@ -800,6 +829,10 @@ export default function HomePage() {
             <IntegrationsSettings onImportSuccess={() => {}} />
           </TabBoundary>
         )}
+        {activeTab === 'money_truth' && userProfile.role === 'admin' && (
+          <TabBoundary label="Money Truth"><MoneyTruth /></TabBoundary>
+        )}
+        </React.Suspense>
           </>
         )}
       </main>
@@ -910,12 +943,12 @@ export default function HomePage() {
                 className="p-2 rounded-xl text-lime-glow hover:bg-lime-glow/20 transition text-xl leading-none"
               >✕</button>
             </div>
-            <AddItem
+            <React.Suspense fallback={<p className="p-6 text-lime-300">Loading…</p>}><AddItem
               onSuccess={() => { setShowAddItem(false); loadAllData() }}
               onDataChanged={loadAllData}
               userProfile={userProfile}
               vendors={vendors}
-            />
+            /></React.Suspense>
           </div>
         </div>
       )}
