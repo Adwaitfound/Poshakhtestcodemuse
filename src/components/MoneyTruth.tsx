@@ -293,6 +293,50 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
                 </button>
               </>
             )}
+            {data.myntraReconciliation && (
+              <div className="mt-4 border-t border-gray-800 pt-4">
+                <p className="text-base font-extrabold text-white">Myntra vs bank — Aug to Nov</p>
+                <p className="mt-1 text-xs leading-5 text-gray-400">{data.myntraReconciliation.source}</p>
+                <div className="mt-2 divide-y divide-gray-800">
+                  <Row label="Gross sales (PnL)" value={inr(data.myntraReconciliation.totals.gross)} />
+                  <Row label="Returns / cancellations" value={inr(data.myntraReconciliation.totals.returns)} tone="text-red-300" />
+                  <Row label="Net sales" value={inr(data.myntraReconciliation.totals.netSales)} />
+                  <Row label="Myntra expenses" value={inr(data.myntraReconciliation.totals.expenses)} tone="text-red-300" />
+                  <Row label="Projected bank settlement" value={inr(data.myntraReconciliation.totals.projected)} />
+                  <Row label="Settled (Myntra says paid)" value={inr(data.myntraReconciliation.totals.settled)} />
+                  <Row label="Unsettled" value={inr(data.myntraReconciliation.totals.unsettled)} tone="text-amber-300" />
+                  <Row label="Actually credited in IDFC Aug–Nov" value={inr(data.myntraReconciliation.totals.bankAugNov)} tone="text-lime-300" />
+                  <Row label="Gap: settled − bank Aug–Nov" value={inr(data.myntraReconciliation.totals.settledMinusBankAugNov)} tone="text-red-300" />
+                  <Row label="Credited in IDFC Aug–24 Dec" value={inr(data.myntraReconciliation.totals.bankAugDec24)} tone="text-lime-300" />
+                  <Row label="Gap even after Dec credits" value={inr(data.myntraReconciliation.totals.settledMinusBankAugDec24)} tone="text-red-300" />
+                </div>
+                <p role="alert" className="mt-3 rounded-2xl border border-amber-600 bg-amber-950 p-4 text-sm leading-6 text-amber-100">
+                  Myntra says {inr(data.myntraReconciliation.totals.settled)} is settled for Aug–Nov orders, but only{' '}
+                  {inr(data.myntraReconciliation.totals.bankAugNov)} reached the IDFC account in Aug–Nov
+                  ({inr(data.myntraReconciliation.totals.bankAugDec24)} including December credits to the 24th).
+                  The balance is either in another bank account or held by Myntra — check the payout account in the Partner Portal.
+                </p>
+                <div className="mt-3 space-y-2">
+                  {(data.myntraReconciliation.pnl || []).map((row: AnyRow) => (
+                    <div key={row.month} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                      <p className="font-extrabold text-white">{row.label}</p>
+                      <p className="mt-1 text-sm leading-6 text-gray-300">
+                        Projected {inr(row.projected)} · Settled {inr(row.settled)} · Unsettled {inr(row.unsettled)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-3 text-sm font-bold text-white">IDFC credits by month</p>
+                <div className="divide-y divide-gray-800">
+                  {(data.myntraReconciliation.bankByMonth || []).map((row: AnyRow) => (
+                    <Row key={row.month} label={`${row.label} · ${row.count} credits`} value={inr(row.credits)} />
+                  ))}
+                </div>
+                {(data.myntraReconciliation.notes || []).map((note: string) => (
+                  <p key={note} className="mt-2 text-xs leading-5 text-gray-400">• {note}</p>
+                ))}
+              </div>
+            )}
           </Section>
 
           <Section title="Top products" sub={`${selectedLabel} only`}>

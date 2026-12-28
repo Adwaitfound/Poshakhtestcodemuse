@@ -55,6 +55,28 @@ async function pageAll<T>(build: (from: number, to: number) => PromiseLike<{ dat
 
 const cache = new Map<string, { at: number; body: string }>()
 
+// Myntra PnL from the CA folder (Jrt Jain - Poshakh Data), seller 78409,
+// orders received Aug–Nov 2026. Filled in 29 Dec 2026 from the four
+// PnLReport_78409 workbooks. Replace with imported settlement rows once the
+// marketplace_settlements migration is run and files are imported.
+const MYNTRA_PNL_CA = [
+  { month: '2026-08', label: 'Aug 2026', gross: 114539.00, returns: -40009.00, netSales: 74530.00, expenses: -13720.81, projected: 60809.19, settled: 22419.85, unsettled: 38389.34 },
+  { month: '2026-09', label: 'Sep 2026', gross: 114539.00, returns: -59881.00, netSales: 54658.00, expenses: -17772.65, projected: 36885.35, settled: 30353.53, unsettled: 6531.81 },
+  { month: '2026-10', label: 'Oct 2026', gross: 194308.35, returns: -99752.45, netSales: 94555.90, expenses: -28768.74, projected: 65787.16, settled: 0, unsettled: 65787.16 },
+  { month: '2026-11', label: 'Nov 2026', gross: 201014.40, returns: -91082.35, netSales: 109932.05, expenses: -28401.51, projected: 81530.54, settled: 89288.50, unsettled: -7757.95 },
+]
+// Actual MYNTRA DESIGNS NEFT credits in the IDFC POSHAKH CLOTHING statement
+// (account ending 7263), verified 29 Dec 2026 from statements to 30 Nov and
+// 25 Dec 2026. Bank month is credit date, PnL month is order month, so
+// month rows will not match one-to-one; totals are the reconciliation.
+const MYNTRA_BANK_IDFC = [
+  { month: '2026-08', label: 'Aug 2026', credits: 0, count: 0 },
+  { month: '2026-09', label: 'Sep 2026', credits: 16275.90, count: 5 },
+  { month: '2026-10', label: 'Oct 2026', credits: 0, count: 0 },
+  { month: '2026-11', label: 'Nov 2026', credits: 14101.01, count: 7 },
+  { month: '2026-12', label: 'Dec 2026 (to 24th)', credits: 23286.78, count: 11 },
+]
+
 export async function GET(request: NextRequest) {
   const session = getSessionUser(request)
   if (!session) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
@@ -284,6 +306,49 @@ export async function GET(request: NextRequest) {
       : 'Imported Myntra settlements could not be loaded for this view.')
   }
 
+  // ── Myntra PnL (CA folder) vs actual bank credits ────────────────────────
+  let myntraBankApp: { credits: number; count: number; latestTxnDate: string | null } = { credits: 0, count: 0, latestTxnDate: null }
+  try {
+    const rows = await pageAll((f, t) => db.from('bank_transactions')
+      .select('txn_date,credit,particulars')
+      .gte('txn_date', '2026-08-01').lte('txn_date', '2026-11-30')
+      .ilike('particulars', '%myntra%').gt('credit', 0)
+      .order('txn_date', { ascending: true }).range(f, t), 5000)
+    myntraBankApp = {
+      credits: r2(rows.reduce((s: number, row: any) => s + n(row.credit), 0)),
+      count: rows.length,
+      latestTxnDate: rows.length ? String(rows[rows.length - 1].txn_date) : null,
+    }
+  } catch {
+    warnings.push('App bank transactions could not be checked for Myntra credits; statement-verified IDFC credits are shown instead.')
+  }
+  const pnlTotal = (key: 'gross' | 'returns' | 'netSales' | 'expenses' | 'projected' | 'settled' | 'unsettled') =>
+    r2(MYNTRA_PNL_CA.reduce((s, row) => s + row[key], 0))
+  const bankAugNov = r2(MYNTRA_BANK_IDFC.filter(row => row.month <= '2026-11').reduce((s, row) => s + row.credits, 0))
+  const bankAugDec = r2(MYNTRA_BANK_IDFC.reduce((s, row) => s + row.credits, 0))
+  const myntraReconciliation = {
+    source: 'CA folder PnL Aug–Nov 2026 (seller 78409) vs IDFC POSHAKH CLOTHING statement credits',
+    pnl: MYNTRA_PNL_CA,
+    bankByMonth: MYNTRA_BANK_IDFC,
+    totals: {
+      gross: pnlTotal('gross'), returns: pnlTotal('returns'), netSales: pnlTotal('netSales'),
+      expenses: pnlTotal('expenses'), projected: pnlTotal('projected'),
+      settled: pnlTotal('settled'), unsettled: pnlTotal('unsettled'),
+      bankAugNov, bankAugDec24: bankAugDec,
+      settledMinusBankAugNov: r2(pnlTotal('settled') - bankAugNov),
+      projectedMinusBankAugNov: r2(pnlTotal('projected') - bankAugNov),
+      settledMinusBankAugDec24: r2(pnlTotal('settled') - bankAugDec),
+      projectedMinusBankAugDec24: r2(pnlTotal('projected') - bankAugDec),
+    },
+    appBankAugNov: myntraBankApp,
+    notes: [
+      'PnL month is order month; bank month is credit date, so compare totals, not single months.',
+      'October PnL shows ₹0 settled and November settled is higher than projected, so Myntra settlement timing/hold needs checking in the Partner Portal.',
+      'Sep gross and units exactly equal Aug in the CA files — verify the September PnL file is not a copy of August.',
+      'If Myntra payouts also go to another bank account, upload that statement in Bank so the gap can be closed.',
+    ],
+  }
+
   const channelRows = Array.from(channels.values()).map(a => ({
     ...a,
     revenue: r2(a.revenue), knownCost: r2(a.knownCost), discounts: r2(a.discounts),
@@ -439,7 +504,7 @@ export async function GET(request: NextRequest) {
       offlineUncostedBills, rows: costQueue,
     },
     settlementAgeing: ageing.map(b => ({ ...b, amount: r2(b.amount) })),
-    myntraSettlements,
+    myntraSettlements, myntraReconciliation,
     cashflow, bankAccounts,
     payables: payables.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 25),
     assumptions: [
