@@ -1,0 +1,52 @@
+.tailor-replica {
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.tailor-replica:fullscreen {
+  overflow-y: auto;
+}
+
+.tailor-replica .custom-scrollbar::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.tailor-replica .custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 10px;
+}
+
+.tailor-replica .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 10px;
+}
+
+.tailor-replica .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+.tailor-replica .animate-pulse-slow {
+  animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.tailor-replica .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.tailor-replica .no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.tailor-replica .preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.tailor-replica .perspective-\[2000px\] {
+  perspective: 2000px;
+}
+
+.tailor-replica .pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
