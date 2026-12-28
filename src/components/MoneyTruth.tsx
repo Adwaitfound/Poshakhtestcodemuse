@@ -1,43 +1,91 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 type AnyRow = Record<string, any>
 const inr = (v: unknown) => `₹${Math.round(Number(v) || 0).toLocaleString('en-IN')}`
-const pct = (v: unknown) => `${(Number(v) || 0).toFixed(1)}%`
+const pct = (v: unknown) => `${(Number(v) || 0).toFixed(0)}%`
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const cleanName = (v: unknown, fallback = 'Unnamed product') => {
+  const s = String(v || '').trim()
+  return !s || UUID_RE.test(s) ? fallback : s
+}
+const cleanLocation = (v: unknown) => {
+  const s = String(v || '').trim().toLowerCase()
+  if (s === 'br' || s.includes('baner')) return 'Baner'
+  if (s === 'fc' || s.includes('fc road')) return 'FC Road'
+  return s ? String(v) : '—'
+}
 
-function Card({ label, value, sub, tone = 'text-white' }: { label: string; value: string; sub?: string; tone?: string }) {
+type DivisionId = 'all' | 'fc' | 'baner' | 'online' | 'stores' | 'online_stores'
+const DIVISIONS: { id: DivisionId; label: string; hint: string }[] = [
+  { id: 'all', label: 'All', hint: 'Everything together' },
+  { id: 'fc', label: 'FC Road', hint: 'FC store only' },
+  { id: 'baner', label: 'Baner', hint: 'Baner store only' },
+  { id: 'online', label: 'Online', hint: 'Website + marketplaces' },
+  { id: 'stores', label: 'FC + Baner', hint: 'Both stores' },
+  { id: 'online_stores', label: 'Online + Stores', hint: 'Online plus both stores' },
+]
+
+function divisionOf(channel: string): 'fc' | 'baner' | 'online' | 'store_other' {
+  const s = channel.toLowerCase()
+  if (s.includes('fc road')) return 'fc'
+  if (s.includes('baner')) return 'baner'
+  if (s.startsWith('store')) return 'store_other'
+  return 'online'
+}
+function inDivision(channel: string, div: DivisionId): boolean {
+  const d = divisionOf(channel)
+  if (div === 'all' || div === 'online_stores') return true
+  if (div === 'fc') return d === 'fc'
+  if (div === 'baner') return d === 'baner'
+  if (div === 'online') return d === 'online'
+  if (div === 'stores') return d !== 'online'
+  return true
+}
+
+function sumChannels(rows: AnyRow[]) {
+  const s = { orders: 0, units: 0, revenue: 0, knownCost: 0, adsAllocated: 0, contribution: 0, costedOrders: 0 }
+  for (const c of rows) {
+    s.orders += Number(c.orders) || 0
+    s.units += Number(c.units) || 0
+    s.revenue += Number(c.revenue) || 0
+    s.knownCost += Number(c.knownCost) || 0
+    s.adsAllocated += Number(c.adsAllocated) || 0
+    s.contribution += Number(c.contribution) || 0
+    s.costedOrders += Number(c.costedOrders) || 0
+  }
+  return {
+    ...s,
+    marginPct: s.revenue > 0 ? (s.contribution / s.revenue) * 100 : 0,
+    costCoveragePct: s.orders > 0 ? (s.costedOrders / s.orders) * 100 : 0,
+    verified: s.orders > 0 && s.costedOrders / s.orders >= 0.95,
+    avgBill: s.orders > 0 ? s.revenue / s.orders : 0,
+  }
+}
+
+function Row({ label, value, tone = 'text-white' }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-2xl border border-gray-700 bg-gray-900 p-4">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">{label}</p>
-      <p className={`mt-1 text-2xl font-extrabold ${tone}`}>{value}</p>
-      {sub && <p className="mt-1 text-xs text-gray-400">{sub}</p>}
+    <div className="flex items-baseline justify-between gap-3 py-1.5">
+      <span className="text-sm text-gray-400">{label}</span>
+      <span className={`text-right text-base font-bold ${tone}`}>{value}</span>
     </div>
   )
 }
 
-function Table({ title, head, rows, empty }: { title: string; head: string[]; rows: React.ReactNode[][]; empty: string }) {
+function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-700 bg-gray-900 p-4">
-      <h3 className="mb-3 text-base font-bold text-white">{title}</h3>
-      {rows.length === 0 ? <p className="text-sm text-gray-400">{empty}</p> : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead><tr>{head.map(h => <th key={h} className="border-b border-gray-700 px-2 py-2 text-[11px] uppercase tracking-wide text-gray-400">{h}</th>)}</tr></thead>
-            <tbody>{rows.map((row, i) => (
-              <tr key={i} className="border-b border-gray-800 text-gray-200">
-                {row.map((cell, j) => <td key={j} className="px-2 py-2 align-top">{cell}</td>)}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      )}
+    <section className="rounded-3xl border border-gray-700 bg-gray-900 p-4">
+      <h3 className="text-base font-extrabold text-white">{title}</h3>
+      {sub && <p className="mt-0.5 text-xs text-gray-400">{sub}</p>}
+      <div className="mt-3 space-y-2">{children}</div>
     </section>
   )
 }
 
 export default function MoneyTruth() {
   const [days, setDays] = useState(30)
+  const [division, setDivision] = useState<DivisionId>('all')
   const [data, setData] = useState<AnyRow | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -56,102 +104,202 @@ export default function MoneyTruth() {
 
   useEffect(() => { void load() }, [load])
 
-  const t = data?.totals || {}
+  const channels: AnyRow[] = data?.channels || []
+  const selected = useMemo(
+    () => sumChannels(channels.filter(c => inDivision(String(c.channel || ''), division))),
+    [channels, division],
+  )
+  const divisionCards = useMemo(
+    () => DIVISIONS.map(d => ({ ...d, ...sumChannels(channels.filter(c => inDivision(String(c.channel || ''), d.id))) })),
+    [channels],
+  )
+  const topSkus = (data?.topSkus || []).filter((r: AnyRow) => inDivision(String(r.channel || ''), division)).slice(0, 10)
+  const weakSkus = (data?.bottomSkus || []).filter((r: AnyRow) => inDivision(String(r.channel || ''), division)).slice(0, 5)
+  const selectedLabel = DIVISIONS.find(d => d.id === division)?.label || 'All'
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div>
-          <h2 className="text-xl font-extrabold text-white">Money Truth</h2>
-          <p className="text-sm text-gray-400">Channel profit, missing costs, settlements and cash — with unverified numbers labelled.</p>
-        </div>
-        <div className="ml-auto flex gap-2">
-          {[7, 30, 90].map(d => (
-            <button key={d} type="button" onClick={() => setDays(d)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${days === d ? 'bg-lime-400 text-black' : 'border border-gray-600 text-gray-200'}`}>{d} days</button>
-          ))}
-          <button type="button" onClick={() => void load(true)} className="rounded-full border border-gray-600 px-3 py-1.5 text-xs font-bold text-gray-200">Refresh</button>
-        </div>
+    <div className="mx-auto w-full max-w-3xl space-y-4 pb-24">
+      <div>
+        <h2 className="text-2xl font-extrabold text-white">Money Truth</h2>
+        <p className="mt-1 text-sm text-gray-400">Simple profit view. Pick a division below.</p>
       </div>
 
-      {loading && <p className="py-10 text-center text-lime-300">Loading Money Truth…</p>}
-      {error && <p role="alert" className="rounded-xl border border-red-700 bg-red-950 p-3 text-sm text-red-100">{error}</p>}
+      <div className="flex gap-2">
+        {[7, 30, 90].map(d => (
+          <button key={d} type="button" onClick={() => setDays(d)}
+            className={`flex-1 rounded-full py-2.5 text-sm font-bold ${days === d ? 'bg-lime-400 text-black' : 'border border-gray-600 text-gray-200'}`}>
+            {d} days
+          </button>
+        ))}
+        <button type="button" onClick={() => void load(true)}
+          className="rounded-full border border-gray-600 px-4 py-2.5 text-sm font-bold text-gray-200">Refresh</button>
+      </div>
+
+      {loading && <p className="py-10 text-center text-lime-300">Loading…</p>}
+      {error && <p role="alert" className="rounded-2xl border border-red-700 bg-red-950 p-4 text-sm text-red-100">{error}</p>}
 
       {data && !loading && (
         <>
-          {!t.verified && (
-            <p role="alert" className="rounded-xl border border-amber-600 bg-amber-950 p-3 text-sm text-amber-100">
-              Profit is <b>unverified</b>: cost coverage is {pct(t.costCoveragePct)} of orders. Treat contribution as directional until coverage reaches 95%.
+          {/* Division picker */}
+          <div className="grid grid-cols-3 gap-2">
+            {DIVISIONS.map(d => (
+              <button key={d.id} type="button" onClick={() => setDivision(d.id)}
+                className={`rounded-2xl px-2 py-3 text-center text-sm font-extrabold leading-tight ${division === d.id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+
+          {!selected.verified && selected.orders > 0 && (
+            <p role="alert" className="rounded-2xl border border-amber-600 bg-amber-950 p-4 text-sm leading-6 text-amber-100">
+              <b>{selectedLabel} profit is not verified yet.</b> Cost is known for only {pct(selected.costCoveragePct)} of orders.
+              Revenue is real; profit will change once missing costs are filled.
             </p>
           )}
-          {(data.warnings || []).map((w: string) => (
-            <p key={w} className="rounded-xl border border-gray-700 bg-gray-900 p-3 text-xs text-gray-300">{w}</p>
-          ))}
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card label="Revenue" value={inr(t.revenue)} sub={`${t.orders || 0} orders · ${t.units || 0} units · ${data.from} to ${data.to}`} />
-            <Card label="Contribution" value={inr(t.contribution)} sub={`After known cost ${inr(t.knownCost)} and ads ${inr(t.adsAllocated)}`} tone={(t.contribution || 0) >= 0 ? 'text-lime-300' : 'text-red-300'} />
-            <Card label="Cost coverage" value={pct(t.costCoveragePct)} sub={`${data.costQueue?.pendingUnits || 0} stock units still missing cost`} tone={t.verified ? 'text-lime-300' : 'text-amber-300'} />
-            <Card label="Cash opening" value={t.openingBalance === null ? 'Unknown' : inr(t.openingBalance)} sub={`Payables ${inr(t.payablesDue)} · overdue ${inr(t.overduePayables)}`} />
-            <Card label="Settlement pending (proxy)" value={inr(t.settlementPending)} sub={`${t.settlementOrders || 0} COD/marketplace orders without settlement marker`} />
-            <Card label="Offline uncosted bills" value={String(data.costQueue?.offlineUncostedBills || 0)} sub="Bills in period without complete barcode cost" tone="text-amber-300" />
-          </div>
-
-          <Table
-            title="True channel P&L"
-            head={['Channel', 'Orders', 'Revenue', 'Known cost', 'Ads', 'Contribution', 'Margin', 'Cost coverage']}
-            empty="No channel sales in this period."
-            rows={(data.channels || []).map((c: AnyRow) => [
-              <span key="c"><b>{c.channel}</b>{c.verified ? '' : <span className="ml-2 rounded bg-amber-900 px-1.5 py-0.5 text-[10px] font-bold text-amber-100">UNVERIFIED</span>}</span>,
-              c.orders, inr(c.revenue), inr(c.knownCost), inr(c.adsAllocated),
-              <b key="x" className={c.contribution >= 0 ? 'text-lime-300' : 'text-red-300'}>{inr(c.contribution)}</b>,
-              pct(c.contributionPct), pct(c.costCoveragePct),
-            ])}
-          />
-
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Table
-              title="Cost-completeness queue"
-              head={['Product', 'Units missing cost', 'Oldest', 'Age', 'Location']}
-              empty="No stock units are waiting for cost."
-              rows={(data.costQueue?.rows || []).map((r: AnyRow) => [r.product, r.units, r.oldest || '—', r.ageDays === null ? '—' : `${r.ageDays}d`, (r.locations || []).join(', ') || '—'])}
-            />
-            <Table
-              title="Settlement ageing (proxy)"
-              head={['Age', 'Orders', 'Amount pending']}
-              empty="No pending settlements in this period."
-              rows={(data.settlementAgeing || []).map((r: AnyRow) => [r.bucket, r.orders, inr(r.amount)])}
-            />
-          </div>
-
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Table
-              title="Top SKU contribution"
-              head={['Product', 'Channel', 'Units', 'Revenue', 'Contribution', 'Per unit']}
-              empty="No SKU sales in this period."
-              rows={(data.topSkus || []).map((r: AnyRow) => [r.name, r.channel, r.units, inr(r.revenue), inr(r.contribution), inr(r.contributionPerUnit)])}
-            />
-            <Table
-              title="Weakest fully-costed SKUs"
-              head={['Product', 'Channel', 'Units', 'Revenue', 'Contribution', 'Per unit']}
-              empty="No fully-costed SKU sales yet — finish the cost queue first."
-              rows={(data.bottomSkus || []).map((r: AnyRow) => [r.name, r.channel, r.units, inr(r.revenue), inr(r.contribution), inr(r.contributionPerUnit)])}
-            />
-          </div>
-
-          <Table
-            title="13-week cashflow forecast"
-            head={['Week', 'Starts', 'Expected inflow (run-rate)', 'Outflow (run-rate)', 'Known payables due', 'Projected balance']}
-            empty="Cashflow unavailable."
-            rows={(data.cashflow || []).map((r: AnyRow) => [
-              r.week, r.starts, inr(r.expectedInflow), inr(r.runRateOutflow), inr(r.knownPayablesDue),
-              r.projectedBalance === null ? 'Unknown opening' : <b key="b" className={r.projectedBalance >= 0 ? 'text-lime-300' : 'text-red-300'}>{inr(r.projectedBalance)}</b>,
-            ])}
-          />
-
-          <section className="rounded-2xl border border-gray-700 bg-gray-900 p-4 text-xs leading-5 text-gray-400">
-            <h3 className="mb-2 text-sm font-bold text-white">How to read this</h3>
-            {(data.assumptions || []).map((a: string) => <p key={a}>• {a}</p>)}
-            <p className="mt-2">Generated {data.generatedAt ? new Date(data.generatedAt).toLocaleString('en-IN') : ''}. Cached up to 5 minutes; Refresh bypasses cache.</p>
+          {/* Big simple summary */}
+          <section className="rounded-3xl border-2 border-lime-400/60 bg-gray-900 p-5">
+            <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{selectedLabel} · last {days} days</p>
+            <p className="mt-2 text-4xl font-extrabold text-white">{inr(selected.revenue)}</p>
+            <p className="text-sm text-gray-400">revenue · {selected.orders} orders · avg bill {inr(selected.avgBill)}</p>
+            <div className="mt-4 divide-y divide-gray-800 border-t border-gray-800">
+              <Row label="Known cost" value={inr(selected.knownCost)} />
+              {selected.adsAllocated > 0 && <Row label="Ad spend" value={inr(selected.adsAllocated)} />}
+              <Row label="Contribution" value={inr(selected.contribution)}
+                tone={selected.contribution >= 0 ? 'text-lime-300' : 'text-red-300'} />
+              <Row label="Margin" value={pct(selected.marginPct)}
+                tone={selected.marginPct >= 0 ? 'text-lime-300' : 'text-red-300'} />
+              <Row label="Cost known for" value={`${pct(selected.costCoveragePct)} of orders`}
+                tone={selected.verified ? 'text-lime-300' : 'text-amber-300'} />
+            </div>
           </section>
+
+          {/* All divisions at a glance */}
+          <Section title="Divisions" sub="Tap any card to see it in detail above.">
+            {divisionCards.map(d => (
+              <button key={d.id} type="button" onClick={() => setDivision(d.id)}
+                className={`w-full rounded-2xl border p-4 text-left ${division === d.id ? 'border-lime-400 bg-gray-800' : 'border-gray-700 bg-gray-950'}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-base font-extrabold text-white">{d.label}</span>
+                  <span className="text-lg font-extrabold text-white">{inr(d.revenue)}</span>
+                </div>
+                <p className="mt-1 text-xs text-gray-400">{d.hint} · {d.orders} orders</p>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  <span className={d.contribution >= 0 ? 'font-bold text-lime-300' : 'font-bold text-red-300'}>
+                    {inr(d.contribution)} contribution
+                  </span>
+                  <span className="text-gray-300">{pct(d.marginPct)} margin</span>
+                  {!d.verified && d.orders > 0 && <span className="font-bold text-amber-300">cost {pct(d.costCoveragePct)} known</span>}
+                </div>
+              </button>
+            ))}
+          </Section>
+
+          {/* Channel detail inside selected division */}
+          <Section title={`${selectedLabel} breakdown`}>
+            {channels.filter(c => inDivision(String(c.channel || ''), division)).map((c: AnyRow) => (
+              <div key={c.channel} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-extrabold text-white">{String(c.channel).replace('Store — ', '')}</span>
+                  <span className="font-extrabold text-white">{inr(c.revenue)}</span>
+                </div>
+                <p className="mt-1 text-sm text-gray-400">
+                  {c.orders} orders · cost {inr(c.knownCost)}
+                  {Number(c.adsAllocated) > 0 ? ` · ads ${inr(c.adsAllocated)}` : ''}
+                </p>
+                <p className={`mt-1 text-sm font-bold ${Number(c.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
+                  {inr(c.contribution)} contribution ({pct(c.contributionPct)})
+                  {!c.verified && <span className="ml-2 text-amber-300">· unverified</span>}
+                </p>
+              </div>
+            ))}
+            {channels.filter(c => inDivision(String(c.channel || ''), division)).length === 0 && (
+              <p className="text-sm text-gray-400">No sales in this division for this period.</p>
+            )}
+          </Section>
+
+          <Section title="Top products" sub={`${selectedLabel} only`}>
+            {topSkus.length === 0 && <p className="text-sm text-gray-400">No product sales here in this period.</p>}
+            {topSkus.map((r: AnyRow, i: number) => (
+              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <p className="font-bold leading-snug text-white">{cleanName(r.name)}</p>
+                <p className="mt-1 text-sm text-gray-400">{r.units} sold · {inr(r.revenue)} revenue</p>
+                <p className={`mt-1 text-sm font-bold ${Number(r.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
+                  {inr(r.contribution)} contribution · {inr(r.contributionPerUnit)} per piece
+                </p>
+              </div>
+            ))}
+          </Section>
+
+          {weakSkus.length > 0 && (
+            <Section title="Weakest products" sub="Fully costed only — check price or stop pushing these.">
+              {weakSkus.map((r: AnyRow, i: number) => (
+                <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                  <p className="font-bold leading-snug text-white">{cleanName(r.name)}</p>
+                  <p className="mt-1 text-sm text-gray-400">{r.units} sold · {inr(r.revenue)} revenue</p>
+                  <p className={`mt-1 text-sm font-bold ${Number(r.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
+                    {inr(r.contribution)} contribution · {inr(r.contributionPerUnit)} per piece
+                  </p>
+                </div>
+              ))}
+            </Section>
+          )}
+
+          <Section title="Missing costs" sub="Fill these to make profit trustworthy.">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-gray-950 p-4 text-center">
+                <p className="text-3xl font-extrabold text-amber-300">{data.costQueue?.offlineUncostedBills || 0}</p>
+                <p className="mt-1 text-xs text-gray-400">store bills without full cost</p>
+              </div>
+              <div className="rounded-2xl bg-gray-950 p-4 text-center">
+                <p className="text-3xl font-extrabold text-amber-300">{data.costQueue?.pendingUnits || 0}</p>
+                <p className="mt-1 text-xs text-gray-400">stock pieces missing cost</p>
+              </div>
+            </div>
+            {(data.costQueue?.rows || []).slice(0, 10).map((r: AnyRow, i: number) => (
+              <div key={i} className="flex items-center justify-between gap-3 rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-white">{cleanName(r.product)}</p>
+                  <p className="text-xs text-gray-400">
+                    {(r.locations || []).map(cleanLocation).join(', ') || '—'}
+                    {r.ageDays !== null && r.ageDays !== undefined ? ` · waiting ${r.ageDays} days` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-amber-900 px-3 py-1 text-sm font-extrabold text-amber-100">{r.units} pcs</span>
+              </div>
+            ))}
+          </Section>
+
+          <Section title="Cash" sub="Opening balance may be stale if bank statements are not current.">
+            <Row label="Bank balance (latest imported)"
+              value={data.totals?.openingBalance === null || data.totals?.openingBalance === undefined ? 'Unknown' : inr(data.totals.openingBalance)} />
+            <Row label="Vendor payables due" value={inr(data.totals?.payablesDue)} />
+            <Row label="Overdue payables" value={inr(data.totals?.overduePayables)} tone="text-red-300" />
+            <Row label="Settlement pending (estimate)" value={inr(data.totals?.settlementPending)} />
+            <div className="pt-2">
+              <p className="mb-2 text-sm font-bold text-white">Next 13 weeks — projected balance</p>
+              <div className="space-y-1">
+                {(data.cashflow || []).map((r: AnyRow) => (
+                  <div key={r.week} className="flex items-baseline justify-between gap-3 rounded-xl bg-gray-950 px-3 py-2">
+                    <span className="text-sm text-gray-400">Week {r.week} · {r.starts}</span>
+                    <span className={`font-bold ${r.projectedBalance === null ? 'text-gray-400' : r.projectedBalance >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
+                      {r.projectedBalance === null ? 'Unknown' : inr(r.projectedBalance)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Section>
+
+          {(data.warnings || []).length > 0 && (
+            <Section title="Notes">
+              {(data.warnings || []).map((w: string) => <p key={w} className="text-sm leading-6 text-gray-300">• {w}</p>)}
+              <p className="text-xs text-gray-500">
+                Contribution = revenue − known cost − ad spend (online). Settlement pending is an estimate, not matched payouts.
+                Updated {data.generatedAt ? new Date(data.generatedAt).toLocaleString('en-IN') : ''}.
+              </p>
+            </Section>
+          )}
         </>
       )}
     </div>

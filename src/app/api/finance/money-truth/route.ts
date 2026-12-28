@@ -289,7 +289,7 @@ export async function GET(request: NextRequest) {
   }
   const costQueue = Array.from(pendingByProduct.values())
     .map(row => ({
-      product: productNames.get(row.productId) || row.productId,
+      product: productNames.get(row.productId) || 'Unnamed product',
       units: row.units,
       oldest: row.oldest ? row.oldest.slice(0, 10) : '',
       ageDays: row.oldest ? Math.max(0, Math.floor((Date.now() - Date.parse(row.oldest)) / dayMs)) : null,

@@ -919,7 +919,7 @@ export default function HomePage() {
       )}
 
       {/* ── Global: Batch Scan Panel (floating on all tabs) ── */}
-      {activeTab !== 'tailor_floor' && <BatchScanPanel
+      {activeTab !== 'tailor_floor' && activeTab !== 'money_truth' && <BatchScanPanel
         active={batchMode}
         scannedOrders={batchScannedOrders}
         onToggle={() => {
