@@ -1,0 +1,28 @@
+{
+  "background_color": "#084734",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "description": "Manage your fashion business inventory, orders, and production",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any maskable",
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any maskable",
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "name": "Poshakh Manager",
+  "orientation": "any",
+  "short_name": "Poshakh",
+  "start_url": "/",
+  "theme_color": "#084734"
+}

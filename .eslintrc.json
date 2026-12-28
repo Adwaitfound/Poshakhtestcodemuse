@@ -1,0 +1,7 @@
+{
+"extends": [
+"next/core-web-vitals",
+"next/typescript"
+],
+"retrieved_at": {"user_local": "2026-12-28T20:44:11.409+05:30", "user_timezone": "Asia/Kolkata", "utc": "2026-12-28T15:14:11.409Z"}
+}

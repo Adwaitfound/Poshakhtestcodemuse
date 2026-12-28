@@ -1,0 +1,10 @@
+English OCR language model:
+Source: https://github.com/tesseract-ocr/tessdata_fast/blob/main/eng.traineddata
+Downloaded: 2026-10-29
+License: Apache License 2.0 (see LICENSE-tessdata)
+Vendored gzip SHA256:
+440ae25b13cf07bf03b5ddf1e2cd6197f6c688c2eda2b8f04484ba4e124f89c5
+
+Worker and core runtime files are generated from the installed tesseract.js and
+tesseract.js-core packages by scripts/prepare-measurement-ocr.mjs.
+Recognition runs in the browser. All engine/model paths are same-origin.

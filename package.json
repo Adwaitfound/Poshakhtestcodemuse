@@ -1,0 +1,45 @@
+{
+  "dependencies": {
+    "@supabase/supabase-js": "^2.100.1",
+    "@types/qrcode": "^1.5.6",
+    "html-to-image": "^1.11.13",
+    "html5-qrcode": "^2.3.8",
+    "jsbarcode": "^3.12.3",
+    "lucide-react": "^1.7.0",
+    "next": "14.2.35",
+    "pdf-lib": "^1.17.1",
+    "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "^5.6.205",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "react": "^18",
+    "react-dom": "^18",
+    "react-hot-toast": "^2.6.0",
+    "read-excel-file": "9.3.14",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.35",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5"
+  },
+  "name": "poshakh-nextjs",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "lint": "next lint",
+    "prebuild": "node scripts/prepare-measurement-ocr.mjs",
+    "predev": "node scripts/prepare-measurement-ocr.mjs",
+    "start": "next start",
+    "test": "node scripts/test-tailor-workflow.mjs",
+    "test:ads": "node --import ./scripts/tests/ads-register.mjs --test --test-concurrency=1 scripts/tests/ads/*.test.mjs scripts/tests/ads-integration.test.mjs scripts/tests/ads-ledger.test.mjs scripts/tests/meta-store-sales.test.mjs scripts/tests/bitespeed.test.mjs"
+  },
+  "version": "0.1.0"
+}
