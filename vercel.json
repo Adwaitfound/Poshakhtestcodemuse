@@ -1,0 +1,43 @@
+{
+  "buildCommand": "npm run build",
+  "crons": [
+    {
+      "path": "/api/shopify/sync-orders?pages=5&limit=100",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/amazon/sync-orders?pages=5&sinceMinutes=1500",
+      "schedule": "15 2 * * *"
+    },
+    {
+      "path": "/api/marketing/meta-store-sales/sync",
+      "schedule": "30 17 * * *"
+    },
+    {
+      "path": "/api/whatsapp/outbox",
+      "schedule": "30 4 * * *"
+    }
+  ],
+  "framework": "nextjs",
+  "headers": [
+    {
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ],
+      "source": "/(.*)"
+    },
+    {
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ],
+      "source": "/_next/static/(.*)"
+    }
+  ],
+  "outputDirectory": ".next"
+}
