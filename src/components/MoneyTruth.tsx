@@ -70,17 +70,17 @@ function sumChannels(rows: AnyRow[]) {
 
 function Row({ label, value, tone = 'text-white' }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className="text-sm text-gray-400">{label}</span>
-      <span className={`text-right text-base font-bold ${tone}`}>{value}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-2">
+      <span className="min-w-0 text-sm leading-5 text-gray-400">{label}</span>
+      <span className={`min-w-0 break-words text-right text-base font-bold tabular-nums ${tone}`}>{value}</span>
     </div>
   )
 }
 
 function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-3xl border border-gray-700 bg-gray-900 p-4">
-      <h3 className="text-base font-extrabold text-white">{title}</h3>
+    <section className="min-w-0 rounded-3xl border border-gray-700 bg-gray-900 p-4 sm:p-5">
+      <h3 className="text-lg font-extrabold text-white">{title}</h3>
       {sub && <p className="mt-0.5 text-xs text-gray-400">{sub}</p>}
       <div className="mt-3 space-y-2">{children}</div>
     </section>
@@ -123,13 +123,13 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
   const selectedLabel = DIVISIONS.find(d => d.id === division)?.label || 'All'
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 pb-24">
+    <div className="money-truth-mobile mx-auto w-full min-w-0 max-w-full space-y-4 overflow-x-clip pb-[calc(6rem+env(safe-area-inset-bottom))] sm:max-w-3xl">
       <div>
         <h2 className="text-2xl font-extrabold text-white">Money Truth</h2>
         <p className="mt-1 text-sm text-gray-400">All finance in one place: profit, bank statements, Myntra settlements and insights.</p>
       </div>
 
-      <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Money Truth sections">
+      <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4" role="tablist" aria-label="Money Truth sections">
         {([
           ['truth', 'Truth'],
           ['bank', 'Bank'],
@@ -137,7 +137,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           ['insights', 'Insights'],
         ] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
-            className={`rounded-full px-1 py-2.5 text-[13px] font-extrabold ${view === id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+            className={`min-h-14 rounded-2xl px-2 py-3 text-base font-extrabold touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300 active:scale-[0.98] ${view === id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
             {label}
           </button>
         ))}
@@ -152,7 +152,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
               Bank credits/debits update cash and reconciliation; they are not counted as profit until classified and matched.
             </p>
           </section>
-          <div className="overflow-x-auto">
+          <div className="money-truth-embed min-w-0 max-w-full overflow-x-clip">
             <Finance />
           </div>
         </React.Suspense>
@@ -166,7 +166,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
 
       {view === 'insights' && (
         <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading insights…</p>}>
-          <div className="overflow-x-auto">
+          <div className="money-truth-embed min-w-0 max-w-full overflow-x-clip">
             <FinancialInsights inventoryItems={inventoryItems} allOrders={allOrders} />
           </div>
         </React.Suspense>
@@ -174,15 +174,15 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
 
       {view === 'truth' && (<>
 
-      <div className="flex gap-2">
+      <div className="grid grid-cols-3 gap-2 min-[480px]:grid-cols-4">
         {[7, 30, 90].map(d => (
           <button key={d} type="button" onClick={() => setDays(d)}
-            className={`flex-1 rounded-full py-2.5 text-sm font-bold ${days === d ? 'bg-lime-400 text-black' : 'border border-gray-600 text-gray-200'}`}>
+            className={`min-h-14 rounded-2xl px-2 py-3 text-base font-extrabold touch-manipulation active:scale-[0.98] ${days === d ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-200'}`}>
             {d} days
           </button>
         ))}
         <button type="button" onClick={() => void load(true)}
-          className="rounded-full border border-gray-600 px-4 py-2.5 text-sm font-bold text-gray-200">Refresh</button>
+          className="col-span-3 min-h-14 rounded-2xl border border-gray-600 bg-gray-900 px-4 py-3 text-base font-extrabold text-gray-200 touch-manipulation active:scale-[0.98] min-[480px]:col-span-1">Refresh</button>
       </div>
 
       {loading && <p className="py-10 text-center text-lime-300">Loading…</p>}
@@ -191,11 +191,12 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
       {data && !loading && (
         <>
           {/* Division picker */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {DIVISIONS.map(d => (
               <button key={d.id} type="button" onClick={() => setDivision(d.id)}
-                className={`rounded-2xl px-2 py-3 text-center text-sm font-extrabold leading-tight ${division === d.id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
-                {d.label}
+                className={`min-h-16 rounded-2xl px-3 py-3 text-left touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300 active:scale-[0.98] ${division === d.id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+                <span className="block text-base font-extrabold leading-tight">{d.label}</span>
+                <span className={`mt-1 block text-xs leading-tight ${division === d.id ? 'text-black/70' : 'text-gray-400'}`}>{d.hint}</span>
               </button>
             ))}
           </div>
@@ -208,9 +209,9 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           )}
 
           {/* Big simple summary */}
-          <section className="rounded-3xl border-2 border-lime-400/60 bg-gray-900 p-5">
+          <section className="min-w-0 rounded-3xl border-2 border-lime-400/60 bg-gray-900 p-4 sm:p-5">
             <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{selectedLabel} · last {days} days</p>
-            <p className="mt-2 text-4xl font-extrabold text-white">{inr(selected.revenue)}</p>
+            <p className="mt-2 break-words text-[clamp(2rem,11vw,2.75rem)] font-extrabold leading-none tabular-nums text-white">{inr(selected.revenue)}</p>
             <p className="text-sm text-gray-400">revenue · {selected.orders} orders · avg bill {inr(selected.avgBill)}</p>
             <div className="mt-4 divide-y divide-gray-800 border-t border-gray-800">
               <Row label="Known cost" value={inr(selected.knownCost)} />
@@ -228,10 +229,10 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           <Section title="Divisions" sub="Tap any card to see it in detail above.">
             {divisionCards.map(d => (
               <button key={d.id} type="button" onClick={() => setDivision(d.id)}
-                className={`w-full rounded-2xl border p-4 text-left ${division === d.id ? 'border-lime-400 bg-gray-800' : 'border-gray-700 bg-gray-950'}`}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-base font-extrabold text-white">{d.label}</span>
-                  <span className="text-lg font-extrabold text-white">{inr(d.revenue)}</span>
+                className={`min-h-20 w-full min-w-0 rounded-2xl border p-4 text-left touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300 active:scale-[0.99] ${division === d.id ? 'border-lime-400 bg-gray-800' : 'border-gray-700 bg-gray-950'}`}>
+                <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:items-baseline min-[420px]:justify-between min-[420px]:gap-3">
+                  <span className="min-w-0 text-base font-extrabold text-white">{d.label}</span>
+                  <span className="min-w-0 break-words text-xl font-extrabold tabular-nums text-white">{inr(d.revenue)}</span>
                 </div>
                 <p className="mt-1 text-xs text-gray-400">{d.hint} · {d.orders} orders</p>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -248,10 +249,10 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           {/* Channel detail inside selected division */}
           <Section title={`${selectedLabel} breakdown`}>
             {channels.filter(c => inDivision(String(c.channel || ''), division)).map((c: AnyRow) => (
-              <div key={c.channel} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-extrabold text-white">{String(c.channel).replace('Store — ', '')}</span>
-                  <span className="font-extrabold text-white">{inr(c.revenue)}</span>
+              <div key={c.channel} className="min-w-0 rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:items-baseline min-[420px]:justify-between min-[420px]:gap-3">
+                  <span className="min-w-0 break-words font-extrabold text-white">{String(c.channel).replace('Store — ', '')}</span>
+                  <span className="min-w-0 break-words text-lg font-extrabold tabular-nums text-white">{inr(c.revenue)}</span>
                 </div>
                 <p className="mt-1 text-sm text-gray-400">
                   {c.orders} orders · cost {inr(c.knownCost)}
@@ -287,7 +288,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
                   No Myntra settlement rows saved for this period yet, so Myntra is not fully accounted for in profit.
                 </p>
                 <button type="button" onClick={() => setView('myntra')}
-                  className="w-full rounded-full bg-lime-400 py-3 text-sm font-extrabold text-black">
+                  className="min-h-14 w-full rounded-2xl bg-lime-400 px-4 py-3 text-base font-extrabold text-black touch-manipulation active:scale-[0.98]">
                   Upload Myntra settlement file
                 </button>
               </>
@@ -297,8 +298,8 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           <Section title="Top products" sub={`${selectedLabel} only`}>
             {topSkus.length === 0 && <p className="text-sm text-gray-400">No product sales here in this period.</p>}
             {topSkus.map((r: AnyRow, i: number) => (
-              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
-                <p className="font-bold leading-snug text-white">{cleanName(r.name)}</p>
+              <div key={i} className="min-w-0 rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <p className="break-words font-bold leading-snug text-white">{cleanName(r.name)}</p>
                 <p className="mt-1 text-sm text-gray-400">{r.units} sold · {inr(r.revenue)} revenue</p>
                 <p className={`mt-1 text-sm font-bold ${Number(r.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
                   {inr(r.contribution)} contribution · {inr(r.contributionPerUnit)} per piece
@@ -310,8 +311,8 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           {weakSkus.length > 0 && (
             <Section title="Weakest products" sub="Fully costed only — check price or stop pushing these.">
               {weakSkus.map((r: AnyRow, i: number) => (
-                <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
-                  <p className="font-bold leading-snug text-white">{cleanName(r.name)}</p>
+                <div key={i} className="min-w-0 rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                  <p className="break-words font-bold leading-snug text-white">{cleanName(r.name)}</p>
                   <p className="mt-1 text-sm text-gray-400">{r.units} sold · {inr(r.revenue)} revenue</p>
                   <p className={`mt-1 text-sm font-bold ${Number(r.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
                     {inr(r.contribution)} contribution · {inr(r.contributionPerUnit)} per piece
@@ -324,18 +325,18 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           <Section title="Missing costs" sub="Fill these to make profit trustworthy.">
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-2xl bg-gray-950 p-4 text-center">
-                <p className="text-3xl font-extrabold text-amber-300">{data.costQueue?.offlineUncostedBills || 0}</p>
+                <p className="break-words text-2xl font-extrabold tabular-nums text-amber-300 sm:text-3xl">{data.costQueue?.offlineUncostedBills || 0}</p>
                 <p className="mt-1 text-xs text-gray-400">store bills without full cost</p>
               </div>
               <div className="rounded-2xl bg-gray-950 p-4 text-center">
-                <p className="text-3xl font-extrabold text-amber-300">{data.costQueue?.pendingUnits || 0}</p>
+                <p className="break-words text-2xl font-extrabold tabular-nums text-amber-300 sm:text-3xl">{data.costQueue?.pendingUnits || 0}</p>
                 <p className="mt-1 text-xs text-gray-400">stock pieces missing cost</p>
               </div>
             </div>
             {(data.costQueue?.rows || []).slice(0, 10).map((r: AnyRow, i: number) => (
               <div key={i} className="flex items-center justify-between gap-3 rounded-2xl border border-gray-700 bg-gray-950 p-4">
                 <div className="min-w-0">
-                  <p className="truncate font-bold text-white">{cleanName(r.product)}</p>
+                  <p className="break-words font-bold leading-snug text-white">{cleanName(r.product)}</p>
                   <p className="text-xs text-gray-400">
                     {(r.locations || []).map(cleanLocation).join(', ') || '—'}
                     {r.ageDays !== null && r.ageDays !== undefined ? ` · waiting ${r.ageDays} days` : ''}
@@ -356,7 +357,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
               <p className="mb-2 text-sm font-bold text-white">Next 13 weeks — projected balance</p>
               <div className="space-y-1">
                 {(data.cashflow || []).map((r: AnyRow) => (
-                  <div key={r.week} className="flex items-baseline justify-between gap-3 rounded-xl bg-gray-950 px-3 py-2">
+                  <div key={r.week} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 rounded-xl bg-gray-950 px-3 py-2.5">
                     <span className="text-sm text-gray-400">Week {r.week} · {r.starts}</span>
                     <span className={`font-bold ${r.projectedBalance === null ? 'text-gray-400' : r.projectedBalance >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
                       {r.projectedBalance === null ? 'Unknown' : inr(r.projectedBalance)}

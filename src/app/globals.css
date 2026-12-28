@@ -2260,3 +2260,38 @@ select::-ms-expand {
 .order-detail-panel button:not([aria-label="Measurement drawing book"] *):not(:disabled) { border-color: #4a8b56; background: #fff; color: #285d38; }
 .order-detail-panel button:is(.text-red-200, .text-red-300):not([aria-label="Measurement drawing book"] *):not(:disabled) { border-color: #e6aaa1; color: #9c2c2c; }
 .order-detail-panel details > summary .order-glance-thumb { background: #e4f0de; }
+
+/* Money Truth mobile: simple cards, large targets, no page-level horizontal overflow.
+   Bank/Insights embed older finance screens; contain their wide tables inside
+   their own scrollable card instead of letting them widen the whole page. */
+.money-truth-mobile { -webkit-tap-highlight-color: transparent; }
+.money-truth-mobile :is(section, div, button, p, span) { min-width: 0; }
+.money-truth-embed { max-width: 100%; overflow-x: clip; }
+.money-truth-embed > * { min-width: 0; max-width: 100%; }
+@media (max-width: 767px) {
+  .money-truth-embed :is(button, [role="button"], summary) {
+    min-height: 3rem;
+    touch-action: manipulation;
+  }
+  .money-truth-embed :is(input, select, textarea) {
+    max-width: 100%;
+    min-height: 3rem;
+    font-size: 1rem; /* prevents iOS focus zoom */
+  }
+  .money-truth-embed :is(.overflow-x-auto, .overflow-auto) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .money-truth-embed table {
+    max-width: none;
+  }
+  .money-truth-embed :is(th, td) {
+    white-space: nowrap;
+  }
+  .money-truth-embed :is(img, svg, canvas) {
+    max-width: 100%;
+  }
+}

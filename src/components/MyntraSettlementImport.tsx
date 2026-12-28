@@ -7,8 +7,8 @@ const inr = (v: unknown) => `₹${Math.round(Number(v) || 0).toLocaleString('en-
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl bg-gray-950 p-3 text-center">
-      <p className="text-lg font-extrabold text-white">{value}</p>
+    <div className="min-w-0 rounded-2xl bg-gray-950 p-3 text-center">
+      <p className="break-words text-lg font-extrabold tabular-nums text-white">{value}</p>
       <p className="mt-0.5 text-[11px] leading-tight text-gray-400">{label}</p>
     </div>
   )
@@ -55,7 +55,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
 
   const summary = preview?.summary
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-clip">
       <section className="rounded-3xl border border-gray-700 bg-gray-900 p-4">
         <h3 className="text-base font-extrabold text-white">Myntra settlements</h3>
         <p className="mt-1 text-sm leading-6 text-gray-400">
@@ -68,7 +68,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
           </p>
         )}
         {saved?.ready && saved.summary && (
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Stat label="saved rows · 90 days" value={String(saved.summary.rows || 0)} />
             <Stat label="gross" value={inr(saved.summary.grossAmount)} />
             <Stat label="net payable" value={inr(saved.summary.netPayable)} />
@@ -78,10 +78,10 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
           Settlement file
           <input type="file" accept=".csv,.tsv,.xlsx" disabled={busy}
             onChange={event => { setFile(event.target.files?.[0] || null); setPreview(null); setError(''); setMessage('') }}
-            className="mt-2 block w-full rounded-2xl border border-gray-600 bg-gray-950 p-3 text-sm text-gray-200 file:mr-3 file:rounded-full file:border-0 file:bg-lime-400 file:px-3 file:py-1.5 file:font-bold file:text-black" />
+            className="mt-2 block min-h-14 w-full min-w-0 max-w-full rounded-2xl border border-gray-600 bg-gray-950 p-3 text-base text-gray-200 file:mr-3 file:min-h-11 file:rounded-xl file:border-0 file:bg-lime-400 file:px-4 file:py-2.5 file:font-extrabold file:text-black" />
         </label>
         <button type="button" disabled={busy || !file} onClick={() => void submit('preview')}
-          className="mt-3 w-full rounded-full bg-lime-400 py-3 text-sm font-extrabold text-black disabled:opacity-40">
+          className="mt-3 min-h-14 w-full rounded-2xl bg-lime-400 px-4 py-3 text-base font-extrabold text-black touch-manipulation active:scale-[0.98] disabled:opacity-40">
           {busy ? 'Reading file…' : 'Preview settlement file'}
         </button>
         {error && <p role="alert" className="mt-3 rounded-2xl border border-red-700 bg-red-950 p-3 text-sm text-red-100">{error}</p>}
@@ -90,7 +90,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
 
       {summary && (
         <section className="rounded-3xl border border-gray-700 bg-gray-900 p-4">
-          <h3 className="text-base font-extrabold text-white">Preview · {preview.fileName}</h3>
+          <h3 className="break-all text-base font-extrabold text-white">Preview · {preview.fileName}</h3>
           <p className="mt-1 text-xs text-gray-400">
             {summary.rows} rows · {summary.orders} orders
             {summary.firstDate ? ` · ${summary.firstDate} to ${summary.lastDate}` : ''}
@@ -109,10 +109,10 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
           ))}
           <div className="mt-4 space-y-2">
             {(preview.rows || []).slice(0, 10).map((r: AnyRow, i: number) => (
-              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 truncate font-bold text-white">{r.orderId || r.settlementId || 'Settlement row'}</span>
-                  <span className="shrink-0 font-extrabold text-lime-300">{inr(r.netPayable)}</span>
+              <div key={i} className="min-w-0 rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:items-baseline min-[420px]:justify-between min-[420px]:gap-3">
+                  <span className="min-w-0 break-all font-bold text-white">{r.orderId || r.settlementId || 'Settlement row'}</span>
+                  <span className="shrink-0 font-extrabold tabular-nums text-lime-300">{inr(r.netPayable)}</span>
                 </div>
                 <p className="mt-1 text-xs leading-5 text-gray-400">
                   {r.settlementDate || 'No date'} · gross {inr(r.grossAmount)}
@@ -122,7 +122,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
             ))}
           </div>
           <button type="button" disabled={busy} onClick={() => void submit('import')}
-            className="mt-4 w-full rounded-full bg-lime-400 py-3 text-sm font-extrabold text-black disabled:opacity-40">
+            className="mt-4 min-h-14 w-full rounded-2xl bg-lime-400 px-4 py-3 text-base font-extrabold text-black touch-manipulation active:scale-[0.98] disabled:opacity-40">
             {busy ? 'Importing…' : `Import ${summary.rows} settlement rows`}
           </button>
           <p className="mt-2 text-center text-xs text-gray-500">Duplicates are skipped automatically.</p>
