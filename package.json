@@ -35,8 +35,8 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "next lint",
-    "prebuild": "node scripts/prepare-measurement-ocr.mjs",
-    "predev": "node scripts/prepare-measurement-ocr.mjs",
+    "prebuild": "node scripts/restore-binary-assets.mjs && node scripts/prepare-measurement-ocr.mjs",
+    "predev": "node scripts/restore-binary-assets.mjs && node scripts/prepare-measurement-ocr.mjs",
     "start": "next start",
     "test": "node scripts/test-tailor-workflow.mjs",
     "test:ads": "node --import ./scripts/tests/ads-register.mjs --test --test-concurrency=1 scripts/tests/ads/*.test.mjs scripts/tests/ads-integration.test.mjs scripts/tests/ads-ledger.test.mjs scripts/tests/meta-store-sales.test.mjs scripts/tests/bitespeed.test.mjs"
