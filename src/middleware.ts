@@ -4,6 +4,21 @@ import { isBrBillingStaff, isOfflineStoreLead, isScopedStoreLead } from '@/lib/t
 
 const encoder = new TextEncoder()
 
+// API routes that must stay reachable without a session: login/logout, signed
+// webhooks, and cron endpoints (each handler enforces its own secret/signature).
+const PUBLIC_API_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/logout',
+  '/api/shopify/webhook',
+  '/api/whatsapp/bitespeed/webhook',
+  '/api/shopify/sync-orders',
+  '/api/amazon/sync-orders',
+  '/api/marketing/meta-store-sales/sync',
+  '/api/whatsapp/outbox',
+])
+
+const VALID_SESSION_ROLES = new Set(['admin', 'owner', 'staff', 'fc'])
+
 // Mirrors isTeamMember in src/lib/team-access.ts; middleware stays dependency-free.
 function isTeamMember(session: { role: string; teamRole?: string; storeId?: string }): boolean {
   return session.role === 'fc' && (session.teamRole === 'manager' || session.teamRole === 'staff')
@@ -55,6 +70,17 @@ export async function middleware(request: NextRequest) {
   const cookie = request.cookies.get('poshakh-session')?.value || ''
   const session = secret ? await getSession(cookie, secret) : null
   if (offlineRequestPaused(request.nextUrl.pathname, request.method, request.nextUrl.searchParams, session?.role)) return maintenanceResponse()
+  const pathname = request.nextUrl.pathname
+  // Auth guard: every /api/* route outside the public allowlist requires a
+  // valid session. Previously a missing/non-fc session fell through to
+  // NextResponse.next() below, leaving all APIs reachable unauthenticated.
+  if (pathname.startsWith('/api/') && !PUBLIC_API_PATHS.has(pathname)
+    && (!session || !VALID_SESSION_ROLES.has(session.role))) {
+    return NextResponse.json(
+      { error: 'Unauthorized' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
   if (session?.role === 'franchise' && !['/api/auth/logout', '/api/auth/login'].includes(request.nextUrl.pathname)) {
     const response = request.nextUrl.pathname.startsWith('/api/')
       ? NextResponse.json({ error: 'This account no longer has app access' }, { status: 403 })
@@ -62,7 +88,6 @@ export async function middleware(request: NextRequest) {
     response.cookies.set('poshakh-session', '', { httpOnly: true, expires: new Date(0), path: '/' })
     return response
   }
-  const pathname = request.nextUrl.pathname
   if (isBrBillingStaff(session) && pathname === '/api/operations/data') return NextResponse.next()
   if (isScopedStoreLead(session)) {
     if (pathname === '/readymade/tailor' || pathname.startsWith('/api/readymade/tailor/')) {
