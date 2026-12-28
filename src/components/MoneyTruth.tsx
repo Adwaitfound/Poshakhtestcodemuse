@@ -49,14 +49,16 @@ function inDivision(channel: string, div: DivisionId): boolean {
 }
 
 function sumChannels(rows: AnyRow[]) {
-  const s = { orders: 0, units: 0, revenue: 0, knownCost: 0, adsAllocated: 0, contribution: 0, costedOrders: 0 }
+  const s = { orders: 0, units: 0, revenue: 0, knownCost: 0, predictedCost: 0, adsAllocated: 0, contribution: 0, predictedContribution: 0, costedOrders: 0 }
   for (const c of rows) {
     s.orders += Number(c.orders) || 0
     s.units += Number(c.units) || 0
     s.revenue += Number(c.revenue) || 0
     s.knownCost += Number(c.knownCost) || 0
+    s.predictedCost += Number(c.predictedCost) || 0
     s.adsAllocated += Number(c.adsAllocated) || 0
     s.contribution += Number(c.contribution) || 0
+    s.predictedContribution += Number(c.predictedContribution) || 0
     s.costedOrders += Number(c.costedOrders) || 0
   }
   return {
@@ -94,6 +96,10 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
   const [data, setData] = useState<AnyRow | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [simPrice, setSimPrice] = useState(1999)
+  const [simQty, setSimQty] = useState(3)
+  const [simOffer, setSimOffer] = useState<'none'|'b2g1'|'15'|'20'|'25'>('b2g1')
+  const [simMargin, setSimMargin] = useState(65)
 
   const load = useCallback(async (fresh = false) => {
     setLoading(true); setError('')
@@ -215,9 +221,11 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
             <p className="text-sm text-gray-400">revenue · {selected.orders} orders · avg bill {inr(selected.avgBill)}</p>
             <div className="mt-4 divide-y divide-gray-800 border-t border-gray-800">
               <Row label="Known cost" value={inr(selected.knownCost)} />
+              {selected.predictedCost > 0 && <Row label="Predicted cost (60–70% margin)" value={inr(selected.predictedCost)} tone="text-amber-300" />}
               {selected.adsAllocated > 0 && <Row label="Ad spend" value={inr(selected.adsAllocated)} />}
               <Row label="Contribution" value={inr(selected.contribution)}
                 tone={selected.contribution >= 0 ? 'text-lime-300' : 'text-red-300'} />
+              <Row label="Predicted contribution" value={inr(selected.predictedContribution)} tone={selected.predictedContribution >= 0 ? 'text-lime-300' : 'text-red-300'} />
               <Row label="Margin" value={pct(selected.marginPct)}
                 tone={selected.marginPct >= 0 ? 'text-lime-300' : 'text-red-300'} />
               <Row label="Cost known for" value={`${pct(selected.costCoveragePct)} of orders`}
@@ -259,7 +267,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
                   {Number(c.adsAllocated) > 0 ? ` · ads ${inr(c.adsAllocated)}` : ''}
                 </p>
                 <p className={`mt-1 text-sm font-bold ${Number(c.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
-                  {inr(c.contribution)} contribution ({pct(c.contributionPct)})
+                  Predicted {inr(c.predictedContribution)} contribution ({pct(c.predictedMarginPct)})
                   {!c.verified && <span className="ml-2 text-amber-300">· unverified</span>}
                 </p>
                 {Number(c.settlementRows) > 0 && (
@@ -346,7 +354,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
                 <p className="break-words font-bold leading-snug text-white">{cleanName(r.name)}</p>
                 <p className="mt-1 text-sm text-gray-400">{r.units} sold · {inr(r.revenue)} revenue</p>
                 <p className={`mt-1 text-sm font-bold ${Number(r.contribution) >= 0 ? 'text-lime-300' : 'text-red-300'}`}>
-                  {inr(r.contribution)} contribution · {inr(r.contributionPerUnit)} per piece
+                  {inr(r.contribution)} contribution · {inr(r.contributionPerUnit)} per piece · {r.costBasis || 'actual'}
                 </p>
               </div>
             ))}
@@ -410,6 +418,122 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
                 ))}
               </div>
             </div>
+          </Section>
+
+
+          <Section title="Leakage alerts" sub="Biggest money leaks first.">
+            {(data.leakage || []).slice(0,10).map((r: AnyRow, i:number)=>(
+              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:justify-between">
+                  <span className="font-extrabold text-white">{r.title}</span>
+                  <span className={r.severity==='high'?'font-extrabold text-red-300':'font-extrabold text-amber-300'}>{inr(r.amount)}</span>
+                </div>
+                <p className="mt-1 text-sm text-gray-400">{r.detail}</p>
+              </div>))}
+            {(data.leakage || []).length===0 && <p className="text-sm text-gray-400">No leakage flags in this period.</p>}
+          </Section>
+
+          <Section title="Ads to profit" sub="Meta spend vs D2C revenue. Break-even 2.00 ROAS.">
+            <Row label="Meta spend" value={inr(data.adsToProfit?.metaSpend)} />
+            <Row label="D2C revenue" value={inr(data.adsToProfit?.d2cRevenue)} />
+            <Row label="ROAS" value={data.adsToProfit?.roas ? `${Number(data.adsToProfit.roas).toFixed(2)}x` : '—'} />
+            <Row label="Predicted contribution after ads" value={inr(data.adsToProfit?.predictedContributionAfterAds)} tone={Number(data.adsToProfit?.predictedContributionAfterAds)>=0?'text-lime-300':'text-red-300'} />
+            <p className="text-sm text-amber-200">{data.adsToProfit?.verdict}</p>
+          </Section>
+
+          <Section title="Inventory capital" sub={data.inventoryCapital?.note}>
+            <Row label="Stock units" value={String(data.inventoryCapital?.units || 0)} />
+            <Row label="Stock value (actual + predicted)" value={inr(data.inventoryCapital?.totalValue)} />
+            <Row label="Known cost value" value={inr(data.inventoryCapital?.knownCostValue)} />
+            <Row label="Predicted cost value" value={inr(data.inventoryCapital?.predictedCostValue)} tone="text-amber-300" />
+            <Row label="Dead stock >90 days" value={`${data.inventoryCapital?.deadUnits || 0} units · ${inr(data.inventoryCapital?.deadValue)}`} tone="text-red-300" />
+            {(data.inventoryCapital?.byLocation || []).map((r:AnyRow)=><Row key={r.location} label={cleanLocation(r.location)} value={`${r.units} units · ${inr(r.value)}`} />)}
+            {(data.inventoryCapital?.lowStockHeroes || []).map((r:AnyRow,i:number)=>(
+              <p key={i} className="rounded-2xl bg-amber-950 p-3 text-sm text-amber-100"><b>{cleanName(r.name)}</b> sold {r.sold}, stock {r.stock} — {r.action}</p>))}
+          </Section>
+
+          <Section title="Customer repeat" sub={data.customerRepeat?.note}>
+            <Row label="Customers in period" value={String(data.customerRepeat?.customers || 0)} />
+            <Row label="Repeat customers" value={String(data.customerRepeat?.repeatCustomers || 0)} />
+            <Row label="Repeat revenue" value={inr(data.customerRepeat?.repeatRevenue)} tone="text-lime-300" />
+            {(data.customerRepeat?.top || []).slice(0,5).map((r:AnyRow,i:number)=>(
+              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <p className="font-bold text-white">{r.name}</p>
+                <p className="text-sm text-gray-400">{r.channel} · {r.orders} orders · {inr(r.revenue)} · avg {inr(r.avgBill)}</p>
+              </div>))}
+          </Section>
+
+          <Section title="Marketplace hub" sub="Orders, returns, predicted profit and settlement status.">
+            {(data.marketplaceHub || []).map((r:AnyRow)=>(
+              <div key={r.channel} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <p className="font-extrabold text-white">{r.channel}</p>
+                <p className="mt-1 text-sm text-gray-300">{r.orders} orders · {inr(r.revenue)} revenue · returns {inr(r.returnRevenue)}</p>
+                <p className="text-sm text-gray-300">Predicted contribution {inr(r.predictedContribution)} · settled net {inr(r.settlementNet)}</p>
+                <p className="mt-1 text-xs text-amber-200">{r.status}</p>
+              </div>))}
+            {(data.marketplaceHub || []).length===0 && <p className="text-sm text-gray-400">No marketplace orders in app for this period. Myntra PnL reconciliation is above.</p>}
+            <div className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+              <p className="font-extrabold text-white">ROW / International</p>
+              <p className="mt-1 text-sm text-gray-300">{data.rowProfit?.orders || 0} orders · {inr(data.rowProfit?.revenue)} revenue · predicted {inr(data.rowProfit?.predictedContribution)}</p>
+              <p className="mt-1 text-xs text-gray-400">{data.rowProfit?.note}</p>
+            </div>
+          </Section>
+
+          <Section title="Price / offer simulator" sub="Check margin before publishing an offer. Predicted cost only.">
+            <label className="block text-sm text-gray-300">Price per piece
+              <input type="number" inputMode="numeric" value={simPrice} onChange={e=>setSimPrice(Number(e.target.value)||0)} className="mt-1 min-h-14 w-full rounded-2xl border border-gray-600 bg-gray-950 px-4 text-base text-white" />
+            </label>
+            <label className="block text-sm text-gray-300">Pieces in basket
+              <input type="number" inputMode="numeric" value={simQty} onChange={e=>setSimQty(Math.max(1,Number(e.target.value)||1))} className="mt-1 min-h-14 w-full rounded-2xl border border-gray-600 bg-gray-950 px-4 text-base text-white" />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {([['none','No offer'],['b2g1','Buy 2 Get 1'],['15','15% off'],['20','20% off'],['25','25% off']] as const).map(([id,label])=>(
+                <button key={id} type="button" onClick={()=>setSimOffer(id)} className={`min-h-14 rounded-2xl px-3 font-extrabold ${simOffer===id?'bg-lime-400 text-black':'border border-gray-600 bg-gray-950 text-white'}`}>{label}</button>))}
+            </div>
+            <label className="block text-sm text-gray-300">Margin before offer: {simMargin}%
+              <input type="range" min={60} max={70} value={simMargin} onChange={e=>setSimMargin(Number(e.target.value))} className="mt-2 w-full" />
+            </label>
+            {(()=>{ const gross=simPrice*simQty; const free=simOffer==='b2g1'?Math.floor(simQty/3)*simPrice:0; const pctOff=simOffer==='15'?0.15:simOffer==='20'?0.20:simOffer==='25'?0.25:0; const net=gross-free-gross*pctOff; const cost=gross*(1-simMargin/100); const profit=net-cost; return (<div className="divide-y divide-gray-800">
+              <Row label="Customer pays" value={inr(net)} />
+              <Row label="Predicted cost" value={inr(cost)} />
+              <Row label="Predicted profit" value={inr(profit)} tone={profit>=0?'text-lime-300':'text-red-300'} />
+              <Row label="Margin after offer" value={net>0?pct(profit/net*100):'—'} tone={profit>=0?'text-lime-300':'text-red-300'} />
+            </div>) })()}
+          </Section>
+
+          <Section title="Vendor / tailor payables" sub="Due first. Overdue in red.">
+            <Row label="Total payables due" value={inr(data.totals?.payablesDue)} />
+            <Row label="Overdue" value={inr(data.totals?.overduePayables)} tone="text-red-300" />
+            {(data.payables || []).slice(0,10).map((r:AnyRow,i:number)=>(
+              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <p className="font-bold text-white">{r.code}</p>
+                <p className="text-sm text-gray-400">Balance {inr(r.balance)} of {inr(r.total)} · due {r.dueDate || 'no date'}</p>
+              </div>))}
+          </Section>
+
+          <Section title="Staff scorecard" sub="Store bills by created-by where available.">
+            {(data.staffScorecard || []).slice(0,10).map((r:AnyRow,i:number)=>(
+              <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                <p className="font-extrabold text-white">{r.name} · {r.store}</p>
+                <p className="mt-1 text-sm text-gray-300">{r.bills} bills · {inr(r.revenue)} · avg bill {inr(r.avgBill)}</p>
+                <p className="text-sm text-gray-400">Balance pending {inr(r.balancePending)} · discounts {inr(r.discounts)}</p>
+              </div>))}
+            {(data.staffScorecard || []).length===0 && <p className="text-sm text-gray-400">No staff-tagged store bills in this period.</p>}
+          </Section>
+
+          <Section title="Content to sales" sub="Orders by source/platform in app data. Add UTM/reel IDs to make this exact.">
+            {(data.contentToSales || []).map((r:AnyRow,i:number)=>(
+              <Row key={i} label={`${r.source} · ${r.orders} orders`} value={inr(r.revenue)} />))}
+          </Section>
+
+          <Section title="GST / CA export" sub="Month-end pack in CA folder structure: statements, Myntra PnL, channel P&L, payables.">
+            <button type="button" className="min-h-14 w-full rounded-2xl bg-lime-400 px-4 py-3 text-base font-extrabold text-black touch-manipulation active:scale-[0.98]"
+              onClick={()=>{
+                const lines=[['section','name','orders','revenue','known_cost','predicted_cost','ads','predicted_contribution'],...(data.channels||[]).map((c:AnyRow)=>['channel',c.channel,c.orders,c.revenue,c.knownCost,c.predictedCost,c.adsAllocated,c.predictedContribution]),['myntra_pnl','Aug-Nov projected','','', '', '', '', data.myntraReconciliation?.totals?.projected],['myntra_bank','Aug-Nov IDFC actual','','','','','',data.myntraReconciliation?.totals?.bankAugNov],['payables','total due','','','','','',data.totals?.payablesDue]]
+                const csv=lines.map(r=>r.map((x:any)=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\n')
+                const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='poshakh-ca-money-truth.csv'; a.click(); URL.revokeObjectURL(a.href)
+              }}>Download CA CSV pack</button>
+            <p className="text-sm leading-6 text-gray-400">Upload bank statement in Bank and Myntra file in Myntra before sending to CA. GST filing still needs CA confirmation.</p>
           </Section>
 
           {(data.warnings || []).length > 0 && (

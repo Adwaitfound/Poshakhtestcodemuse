@@ -30,16 +30,30 @@ function channelOf(platform: unknown, source: unknown): string {
   return 'Other Online'
 }
 
+function predictedMargin(name: unknown): number {
+  const s = String(name || '').toLowerCase()
+  if (/custom|tailor|bespoke|stitch/.test(s)) return 0.70
+  if (/saree|dress|midi|maxi|gown|set|co-?ord|kurti|kurta|top|blouse|shirt|tunic|kaftan/.test(s)) return 0.65
+  if (/fabric|meter|metre|cotton|silk|linen|chanderi|mulmul/.test(s)) return 0.60
+  return 0.65
+}
+function predictCost(name: unknown, revenue: number) {
+  const margin = predictedMargin(name)
+  return { margin, cost: Math.max(0, revenue * (1 - margin)), low: Math.max(0, revenue * 0.30), high: Math.max(0, revenue * 0.40) }
+}
+
 type Agg = {
   channel: string; orders: number; units: number; revenue: number; knownCost: number
   costedOrders: number; missingCostOrders: number; returns: number; returnRevenue: number
   discounts: number; shipping: number; adsAllocated: number
   settlementGross: number; settlementNet: number; settlementFees: number; settlementRows: number
+  predictedCost: number; predictedOrders: number
 }
 const newAgg = (channel: string): Agg => ({
   channel, orders: 0, units: 0, revenue: 0, knownCost: 0, costedOrders: 0,
   missingCostOrders: 0, returns: 0, returnRevenue: 0, discounts: 0, shipping: 0, adsAllocated: 0,
   settlementGross: 0, settlementNet: 0, settlementFees: 0, settlementRows: 0,
+  predictedCost: 0, predictedOrders: 0,
 })
 
 async function pageAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, cap = 10000): Promise<T[]> {
@@ -98,7 +112,7 @@ export async function GET(request: NextRequest) {
   const warnings: string[] = []
 
   // ── Online orders ──────────────────────────────────────────────────────────
-  const orderCols = 'id,orderNumber,createdAt,orderDate,platform,source,status,quantity,outfitName,size,finalSellingPrice,orderTotal,discount,fabricCost,stitchingCost,productionCostPerPiece,acquisitionCost,codCharge,shippingCost,deliveryCost,otherExpenses,paymentMethod,codRemittanceDate,returnedAt,items'
+  const orderCols = 'id,orderNumber,createdAt,orderDate,platform,source,status,quantity,outfitName,size,finalSellingPrice,orderTotal,discount,fabricCost,stitchingCost,productionCostPerPiece,acquisitionCost,codCharge,shippingCost,deliveryCost,otherExpenses,paymentMethod,codRemittanceDate,returnedAt,items,customerName'
   let orders: any[] = []
   try {
     orders = await pageAll((f, t) => db.from('production_orders').select(orderCols)
@@ -170,7 +184,10 @@ export async function GET(request: NextRequest) {
 
   // ── Channel P&L + SKU contribution + settlement ageing ────────────────────
   const channels = new Map<string, Agg>()
-  const skus = new Map<string, { name: string; channel: string; units: number; revenue: number; knownCost: number; missingCostUnits: number; returns: number }>()
+  const skus = new Map<string, { name: string; channel: string; units: number; revenue: number; knownCost: number; predictedCost: number; missingCostUnits: number; returns: number }>()
+  const customerMap = new Map<string, { name: string; channel: string; orders: number; revenue: number; last: string }>()
+  const staffMap = new Map<string, { name: string; store: string; bills: number; revenue: number; balancePending: number; discounts: number }>()
+  const contentMap = new Map<string, { source: string; orders: number; revenue: number }>()
   const ageing = [
     { bucket: '0–7 days', orders: 0, amount: 0 },
     { bucket: '8–15 days', orders: 0, amount: 0 },
@@ -202,13 +219,20 @@ export async function GET(request: NextRequest) {
       agg.orders += 1; agg.units += qty; agg.revenue += revenue
       agg.discounts += n(o.discount); agg.shipping += n(o.shippingCost) + n(o.deliveryCost)
       agg.knownCost += productCost + fulfilCost
-      if (productCost > 0) agg.costedOrders += 1; else agg.missingCostOrders += 1
+      if (productCost > 0) agg.costedOrders += 1
+      else { agg.missingCostOrders += 1; const pc = predictCost(o.outfitName || o.items, revenue); agg.predictedCost += pc.cost; agg.predictedOrders += 1 }
+      const custKey = `${channel}|${String(o.customerName || 'Unknown customer').trim().toLowerCase()}`
+      const cust = customerMap.get(custKey) || { name: String(o.customerName || 'Unknown customer'), channel, orders: 0, revenue: 0, last: '' }
+      cust.orders += 1; cust.revenue += revenue; cust.last = String(o.createdAt || o.orderDate || cust.last); customerMap.set(custKey, cust)
+      const srcKey = String(o.source || o.platform || channel)
+      const cont = contentMap.get(srcKey) || { source: srcKey, orders: 0, revenue: 0 }
+      cont.orders += 1; cont.revenue += revenue; contentMap.set(srcKey, cont)
 
       const skuName = String(o.outfitName || o.items || 'Unnamed product').slice(0, 90)
       const skuKey = `${channel}|${skuName}`
-      const sku = skus.get(skuKey) || { name: skuName, channel, units: 0, revenue: 0, knownCost: 0, missingCostUnits: 0, returns: 0 }
+      const sku = skus.get(skuKey) || { name: skuName, channel, units: 0, revenue: 0, knownCost: 0, predictedCost: 0, missingCostUnits: 0, returns: 0 }
       sku.units += qty; sku.revenue += revenue; sku.knownCost += productCost + fulfilCost
-      if (productCost <= 0) sku.missingCostUnits += qty
+      if (productCost <= 0) { sku.missingCostUnits += qty; sku.predictedCost += predictCost(skuName, revenue).cost }
       skus.set(skuKey, sku)
 
       // Settlement proxy: COD not remitted, or marketplace order with no remittance marker.
@@ -244,15 +268,25 @@ export async function GET(request: NextRequest) {
     } else {
       agg.missingCostOrders += 1; offlineUncostedBills += 1
       if (costInfo) agg.knownCost += costInfo.cost
+      const itemNames = Array.isArray(data.items) ? data.items.map((i: any) => i.itemName || i.name).join(' ') : channel
+      agg.predictedCost += predictCost(itemNames, revenue).cost; agg.predictedOrders += 1
     }
+    const staffName = String(data.createdBy || data.salesperson || data.staffName || 'Unassigned')
+    const staffKey = `${channel}|${staffName}`
+    const staff = staffMap.get(staffKey) || { name: staffName, store: channel.replace('Store — ', ''), bills: 0, revenue: 0, balancePending: 0, discounts: 0 }
+    staff.bills += 1; staff.revenue += revenue; staff.balancePending += n(data.balanceAmount ?? data.balanceDue ?? data.balancePending); staff.discounts += n(data.discountTotal); staffMap.set(staffKey, staff)
+    const phone = String(data.customerPhone || data.phone || '').replace(/\D/g, '').slice(-10)
+    const custKey2 = `${channel}|${phone || String(data.customerName || 'Unknown customer').toLowerCase()}`
+    const cust2 = customerMap.get(custKey2) || { name: String(data.customerName || 'Unknown customer'), channel, orders: 0, revenue: 0, last: '' }
+    cust2.orders += 1; cust2.revenue += revenue; cust2.last = String(bill.created_at || cust2.last); customerMap.set(custKey2, cust2)
     if (Array.isArray(data.items)) {
       for (const item of data.items) {
         const name = String(item.itemName || item.name || 'Store item').slice(0, 90)
         const skuKey = `${channel}|${name}`
-        const sku = skus.get(skuKey) || { name, channel, units: 0, revenue: 0, knownCost: 0, missingCostUnits: 0, returns: 0 }
+        const sku = skus.get(skuKey) || { name, channel, units: 0, revenue: 0, knownCost: 0, predictedCost: 0, missingCostUnits: 0, returns: 0 }
         const qty = Math.max(1, Math.round(n(item.qty) || 1))
         sku.units += qty; sku.revenue += n(item.price) * qty
-        if (!costInfo || costInfo.uncosted > 0) sku.missingCostUnits += qty
+        if (!costInfo || costInfo.uncosted > 0) { sku.missingCostUnits += qty; sku.predictedCost += predictCost(name, n(item.price) * qty).cost }
         skus.set(skuKey, sku)
       }
     }
@@ -353,7 +387,10 @@ export async function GET(request: NextRequest) {
     ...a,
     revenue: r2(a.revenue), knownCost: r2(a.knownCost), discounts: r2(a.discounts),
     shipping: r2(a.shipping), adsAllocated: r2(a.adsAllocated), returnRevenue: r2(a.returnRevenue),
-    contribution: r2(a.revenue - a.knownCost - a.adsAllocated),
+    predictedCost: r2(a.predictedCost), contribution: r2(a.revenue - a.knownCost - a.adsAllocated),
+    predictedContribution: r2(a.revenue - a.knownCost - a.predictedCost - a.adsAllocated),
+    predictedMarginPct: a.revenue > 0 ? r2(((a.revenue - a.knownCost - a.predictedCost - a.adsAllocated) / a.revenue) * 100) : 0,
+    predictedCoveragePct: a.orders > 0 ? r2(((a.costedOrders + a.predictedOrders) / a.orders) * 100) : 0,
     contributionPct: a.revenue > 0 ? r2(((a.revenue - a.knownCost - a.adsAllocated) / a.revenue) * 100) : 0,
     costCoveragePct: a.orders > 0 ? r2((a.costedOrders / a.orders) * 100) : 0,
     verified: a.orders > 0 && a.costedOrders / a.orders >= 0.95,
@@ -361,11 +398,13 @@ export async function GET(request: NextRequest) {
 
   const skuRows = Array.from(skus.values()).map(s => ({
     ...s, revenue: r2(s.revenue), knownCost: r2(s.knownCost),
-    contribution: r2(s.revenue - s.knownCost),
-    contributionPerUnit: s.units > 0 ? r2((s.revenue - s.knownCost) / s.units) : 0,
+    predictedCost: r2(s.predictedCost),
+    contribution: r2(s.revenue - s.knownCost - s.predictedCost),
+    contributionPerUnit: s.units > 0 ? r2((s.revenue - s.knownCost - s.predictedCost) / s.units) : 0,
+    costBasis: s.missingCostUnits > 0 ? 'predicted 60–70% margin' : 'actual',
   }))
   const topSkus = [...skuRows].sort((a, b) => b.contribution - a.contribution).slice(0, 15)
-  const bottomSkus = [...skuRows].filter(s => s.missingCostUnits === 0).sort((a, b) => a.contribution - b.contribution).slice(0, 10)
+  const bottomSkus = [...skuRows].sort((a, b) => a.contribution - b.contribution).slice(0, 10)
 
   // ── Cost-completeness queue ────────────────────────────────────────────────
   let pendingUnits: any[] = []
@@ -477,9 +516,83 @@ export async function GET(request: NextRequest) {
     })
   }
 
+
+  // ── Inventory capital, dead stock, replenishment ─────────────────────────
+  let inventoryCapital: any = { units: 0, knownCostValue: 0, predictedCostValue: 0, deadUnits: 0, deadValue: 0, byLocation: [], dead: [], lowStockHeroes: [] }
+  try {
+    const units = await pageAll((f, t) => db.from('inventory_units')
+      .select('id,product_id,item_name,unit_cost,cost_status,current_quantity,status,location_type,created_at,metadata')
+      .gt('current_quantity', 0).not('status', 'in', '(sold,lost,finished)')
+      .order('created_at', { ascending: true }).range(f, t), 20000)
+    const loc = new Map<string, { location: string; units: number; value: number }>()
+    const byProduct = new Map<string, { name: string; units: number; value: number; oldestDays: number }>()
+    let known = 0, predicted = 0, deadUnits = 0, deadValue = 0, totalQty = 0
+    for (const u of units) {
+      const qty = Math.max(0, n(u.current_quantity) || 1); totalQty += qty
+      const name = String(u.item_name || u.metadata?.name || 'Unnamed product')
+      const actual = u.cost_status === 'set' && u.unit_cost !== null ? n(u.unit_cost) * qty : 0
+      const priceGuess = n(u.metadata?.sellingPrice || u.metadata?.price) || 1800
+      const pred = actual > 0 ? 0 : predictCost(name, priceGuess * qty).cost
+      known += actual; predicted += pred
+      const location = String(u.location_type || 'unknown')
+      const l = loc.get(location) || { location, units: 0, value: 0 }; l.units += qty; l.value += actual + pred; loc.set(location, l)
+      const age = u.created_at ? Math.floor((Date.now() - Date.parse(u.created_at)) / dayMs) : 0
+      const prod = byProduct.get(name) || { name, units: 0, value: 0, oldestDays: 0 }
+      prod.units += qty; prod.value += actual + pred; prod.oldestDays = Math.max(prod.oldestDays, age); byProduct.set(name, prod)
+      if (age > 90) { deadUnits += qty; deadValue += actual + pred }
+    }
+    const soldByName = new Map(skuRows.map(r => [r.name.toLowerCase(), r.units]))
+    inventoryCapital = {
+      units: totalQty, knownCostValue: r2(known), predictedCostValue: r2(predicted), totalValue: r2(known + predicted),
+      deadUnits, deadValue: r2(deadValue),
+      byLocation: Array.from(loc.values()).map(x => ({ ...x, value: r2(x.value) })).sort((a,b)=>b.value-a.value),
+      dead: Array.from(byProduct.values()).filter(x=>x.oldestDays>90).sort((a,b)=>b.value-a.value).slice(0,10).map(x=>({...x,value:r2(x.value)})),
+      lowStockHeroes: topSkus.filter(r=>r.units>=3).map(r=>({ name:r.name, sold:r.units, stock: byProduct.get(r.name)?.units || 0, action: (byProduct.get(r.name)?.units || 0) <= 5 ? 'Replenish / produce' : 'OK' })).filter(x=>x.stock<=5).slice(0,10),
+      note: 'Predicted stock value uses naming + 60–70% margin where unit cost is missing; selling price fallback ₹1,800 where metadata has no price.',
+    }
+  } catch (e) { warnings.push('Inventory capital could not be loaded.') }
+
+  const customers = Array.from(customerMap.values()).map(c=>({...c,revenue:r2(c.revenue),avgBill:c.orders?r2(c.revenue/c.orders):0})).sort((a,b)=>b.revenue-a.revenue)
+  const customerRepeat = {
+    customers: customers.length,
+    repeatCustomers: customers.filter(c=>c.orders>1).length,
+    repeatRevenue: r2(customers.filter(c=>c.orders>1).reduce((s,c)=>s+c.revenue,0)),
+    top: customers.slice(0,10),
+    note: 'Repeat is matched by name online and phone/name in stores for this period only. WhatsApp only to consented contacts.',
+  }
+  const staffScorecard = Array.from(staffMap.values()).map(x=>({...x,revenue:r2(x.revenue),avgBill:x.bills?r2(x.revenue/x.bills):0,balancePending:r2(x.balancePending),discounts:r2(x.discounts)})).sort((a,b)=>b.revenue-a.revenue).slice(0,20)
+  const contentToSales = Array.from(contentMap.values()).map(x=>({...x,revenue:r2(x.revenue)})).sort((a,b)=>b.revenue-a.revenue).slice(0,15)
+  const marketplaceHub = channelRows.filter(c=>['Myntra','Amazon','Flipkart','AJIO','Nykaa'].includes(c.channel)).map(c=>({
+    channel:c.channel, orders:c.orders, revenue:c.revenue, returns:c.returns, returnRevenue:c.returnRevenue,
+    predictedContribution:c.predictedContribution, settlementNet:c.settlementNet, settlementRows:c.settlementRows,
+    status: c.orders===0 ? 'No orders in app for period' : c.settlementRows>0 ? 'Settlement imported' : 'Orders present, settlement not imported',
+  }))
+  const rowChannel = channelRows.find(c=>c.channel==='ROW / International')
+  const rowProfit = rowChannel ? { ...rowChannel, note:'ROW organic only. ShipGlobal/duties/returns must be imported to verify.' } : { channel:'ROW / International', orders:0, revenue:0, predictedContribution:0, note:'No ROW orders in app for this period. Organic only; add ShipGlobal costs when first orders land.' }
+  const d2c = channelRows.find(c=>c.channel==='D2C Website')
+  const adsToProfit = {
+    metaSpend: r2(metaSpendKnown ? metaSpend : 0), d2cRevenue: d2c?.revenue || 0,
+    roas: metaSpend>0 && d2c ? r2(d2c.revenue/metaSpend) : null,
+    breakEvenRoas: 2.0,
+    predictedContributionAfterAds: d2c?.predictedContribution || 0,
+    verdict: !metaSpendKnown ? 'Meta spend unavailable' : (d2c && d2c.revenue/metaSpend >= 2 ? 'Above 2.00 break-even on revenue' : 'Below 2.00 break-even — do not scale without approval'),
+  }
+  const leakage: { title: string; amount: number; detail: string; severity: string }[] = []
+  for (const c of channelRows) {
+    if (c.returnRevenue > 0) leakage.push({ title:`${c.channel} returns`, amount:r2(c.returnRevenue), detail:`${c.returns} returns in period`, severity: c.revenue>0 && c.returnRevenue/c.revenue>0.25?'high':'medium' })
+    if (c.discounts > 0) leakage.push({ title:`${c.channel} discounts`, amount:r2(c.discounts), detail:'Check double-discount / offer stacking', severity:'medium' })
+    if (c.shipping > 0) leakage.push({ title:`${c.channel} shipping cost`, amount:r2(c.shipping), detail:'Shipping charged to Poshakh in order data', severity:'low' })
+    if (c.missingCostOrders > 0) leakage.push({ title:`${c.channel} missing actual cost`, amount:r2(c.predictedCost), detail:`${c.missingCostOrders} orders using predicted cost`, severity:'high' })
+  }
+  if (myntraReconciliation.totals.settledMinusBankAugNov > 0) leakage.push({ title:'Myntra settled not in IDFC', amount:myntraReconciliation.totals.settledMinusBankAugNov, detail:'Trace payout bank / hold. Postpaid-only payout to verify with CA method.', severity:'high' })
+  if (inventoryCapital.deadValue > 0) leakage.push({ title:'Dead stock >90 days', amount:inventoryCapital.deadValue, detail:`${inventoryCapital.deadUnits} units locked in old stock`, severity:'medium' })
+  leakage.sort((a,b)=>b.amount-a.amount)
+
   const totals = {
     revenue: r2(channelRows.reduce((s, c) => s + c.revenue, 0)),
     knownCost: r2(channelRows.reduce((s, c) => s + c.knownCost, 0)),
+    predictedCost: r2(channelRows.reduce((s, c) => s + c.predictedCost, 0)),
+    predictedContribution: r2(channelRows.reduce((s, c) => s + c.predictedContribution, 0)),
     adsAllocated: r2(metaSpendKnown ? metaSpend : 0),
     contribution: r2(channelRows.reduce((s, c) => s + c.contribution, 0)),
     orders: totalOrders,
@@ -505,10 +618,12 @@ export async function GET(request: NextRequest) {
     },
     settlementAgeing: ageing.map(b => ({ ...b, amount: r2(b.amount) })),
     myntraSettlements, myntraReconciliation,
-    cashflow, bankAccounts,
+    cashflow, bankAccounts, inventoryCapital, customerRepeat, staffScorecard, contentToSales, marketplaceHub, rowProfit, adsToProfit, leakage,
     payables: payables.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 25),
     assumptions: [
-      'Contribution = revenue − known product/fulfilment cost − Meta ads allocated to D2C. It is unverified until cost coverage reaches 95%.',
+      'Contribution = revenue − known product/fulfilment cost − Meta ads allocated to D2C. Predicted contribution also deducts predicted cost at 60–70% margin by product naming where actual cost is missing; verified only at 95% actual cost coverage.',
+      'Cost prediction: custom/tailor 70% margin, dresses/kurtis/tops/sarees/sets 65%, fabrics 60%, default 65%. Predicted is an estimate, never shown as actual.',
+      'Myntra payout: CA postpaid method to be applied once meeting method is confirmed; prepaid is not counted as bank payout until reconciled.',
       'Imported Myntra settlements show actual marketplace deductions and net payable. If Myntra orders are already in the app, settlement gross is not added again to revenue.',
       'Settlement ageing is a proxy: COD orders without a remittance date plus marketplace orders without a settlement marker. Match payouts before treating it as receivable.',
       'Cashflow inflow/outflow run-rates are the last 8 weeks of categorised bank revenue and debits, excluding owner capital and internal transfers.',
