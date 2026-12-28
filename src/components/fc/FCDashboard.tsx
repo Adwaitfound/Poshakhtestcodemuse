@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { orderStitchingStatus } from '@/lib/stitching-quality'
 import { collectionsForPeriod, monthDateRange, orderBusinessDate, orderCollections } from '@/lib/offline-order-dates'
 
@@ -22,6 +22,7 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
     hideMoney?: boolean
     hideRevenue?: boolean
 }) {
+    const [showAllBalance, setShowAllBalance] = useState(false)
     const now = new Date()
     const today = now.toDateString()
 
@@ -180,14 +181,14 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
             {/* Pending Payments */}
             {stats.pendingPayments.length > 0 && (
                 <DashboardSection title="⚠️ Balance Pending" count={stats.pendingPayments.length} tone="bg-orange-900/20 border-orange-700/30 text-orange-300">
-                    {stats.pendingPayments.slice(0, 3).map((o: any) => (
+                    {(showAllBalance ? stats.pendingPayments : stats.pendingPayments.slice(0, 3)).map((o: any) => (
                         <OrderRow key={o.id} title={o.customerName} sub={`${getGarmentLabel(o)} • ${o.status}`} onClick={() => onOpenOrder(o.id)}
                             aside={!hideMoney && <span className="font-bold">₹{parseFloat(o.balanceDue).toLocaleString('en-IN')}</span>}
                         />
                     ))}
-                    {stats.pendingPayments.length > 3 && !hideMoney && !hideRevenue && (
-                        <button type="button" onClick={onGoToFinance} className="min-h-11 px-2 text-sm text-orange-300 underline">
-                            +{stats.pendingPayments.length - 3} more — see Finance →
+                    {stats.pendingPayments.length > 3 && (
+                        <button type="button" onClick={() => setShowAllBalance(v => !v)} aria-expanded={showAllBalance} className="min-h-11 w-full rounded-xl border border-orange-700/40 px-3 text-sm font-bold text-orange-200">
+                            {showAllBalance ? 'Show less ↑' : `+${stats.pendingPayments.length - 3} more — show all here ↓`}
                         </button>
                     )}
                 </DashboardSection>
