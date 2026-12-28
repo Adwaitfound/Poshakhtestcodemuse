@@ -1,6 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+
+const Finance = React.lazy(() => import('./Finance'))
+const FinancialInsights = React.lazy(() => import('./FinancialInsights'))
+const MyntraSettlementImport = React.lazy(() => import('./MyntraSettlementImport'))
 
 type AnyRow = Record<string, any>
 const inr = (v: unknown) => `₹${Math.round(Number(v) || 0).toLocaleString('en-IN')}`
@@ -83,7 +87,8 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   )
 }
 
-export default function MoneyTruth() {
+export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { inventoryItems?: any[]; allOrders?: any[] }) {
+  const [view, setView] = useState<'truth' | 'bank' | 'myntra' | 'insights'>('truth')
   const [days, setDays] = useState(30)
   const [division, setDivision] = useState<DivisionId>('all')
   const [data, setData] = useState<AnyRow | null>(null)
@@ -121,8 +126,53 @@ export default function MoneyTruth() {
     <div className="mx-auto w-full max-w-3xl space-y-4 pb-24">
       <div>
         <h2 className="text-2xl font-extrabold text-white">Money Truth</h2>
-        <p className="mt-1 text-sm text-gray-400">Simple profit view. Pick a division below.</p>
+        <p className="mt-1 text-sm text-gray-400">All finance in one place: profit, bank statements, Myntra settlements and insights.</p>
       </div>
+
+      <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Money Truth sections">
+        {([
+          ['truth', 'Truth'],
+          ['bank', 'Bank'],
+          ['myntra', 'Myntra'],
+          ['insights', 'Insights'],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
+            className={`rounded-full px-1 py-2.5 text-[13px] font-extrabold ${view === id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'bank' && (
+        <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading bank finance…</p>}>
+          <section className="rounded-3xl border border-gray-700 bg-gray-900 p-4">
+            <h3 className="text-base font-extrabold text-white">Bank statements</h3>
+            <p className="mt-1 text-sm leading-6 text-gray-400">
+              At month end, upload the bank statement below. Preview first, confirm import, then classify rows.
+              Bank credits/debits update cash and reconciliation; they are not counted as profit until classified and matched.
+            </p>
+          </section>
+          <div className="overflow-x-auto">
+            <Finance />
+          </div>
+        </React.Suspense>
+      )}
+
+      {view === 'myntra' && (
+        <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading Myntra settlements…</p>}>
+          <MyntraSettlementImport onImported={() => load(true)} />
+        </React.Suspense>
+      )}
+
+      {view === 'insights' && (
+        <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading insights…</p>}>
+          <div className="overflow-x-auto">
+            <FinancialInsights inventoryItems={inventoryItems} allOrders={allOrders} />
+          </div>
+        </React.Suspense>
+      )}
+
+      {view === 'truth' && (<>
 
       <div className="flex gap-2">
         {[7, 30, 90].map(d => (
@@ -211,10 +261,36 @@ export default function MoneyTruth() {
                   {inr(c.contribution)} contribution ({pct(c.contributionPct)})
                   {!c.verified && <span className="ml-2 text-amber-300">· unverified</span>}
                 </p>
+                {Number(c.settlementRows) > 0 && (
+                  <p className="mt-1 text-sm text-gray-300">
+                    Settled net <b className="text-lime-300">{inr(c.settlementNet)}</b> · deductions {inr(c.settlementFees)} · {c.settlementRows} settlement rows
+                  </p>
+                )}
               </div>
             ))}
             {channels.filter(c => inDivision(String(c.channel || ''), division)).length === 0 && (
               <p className="text-sm text-gray-400">No sales in this division for this period.</p>
+            )}
+          </Section>
+
+          <Section title="Myntra settlements" sub="Actual marketplace deductions and net payable from imported settlement files.">
+            {data.myntraSettlements?.rows > 0 ? (
+              <>
+                <Row label="Settlement rows" value={String(data.myntraSettlements.rows)} />
+                <Row label="Gross" value={inr(data.myntraSettlements.grossAmount)} />
+                <Row label="Commission + fees + GST" value={inr((data.myntraSettlements.commission || 0) + (data.myntraSettlements.fees || 0) + (data.myntraSettlements.gst || 0))} />
+                <Row label="Net payable" value={inr(data.myntraSettlements.netPayable)} tone="text-lime-300" />
+              </>
+            ) : (
+              <>
+                <p className="text-sm leading-6 text-gray-300">
+                  No Myntra settlement rows saved for this period yet, so Myntra is not fully accounted for in profit.
+                </p>
+                <button type="button" onClick={() => setView('myntra')}
+                  className="w-full rounded-full bg-lime-400 py-3 text-sm font-extrabold text-black">
+                  Upload Myntra settlement file
+                </button>
+              </>
             )}
           </Section>
 
@@ -302,6 +378,7 @@ export default function MoneyTruth() {
           )}
         </>
       )}
+      </>)}
     </div>
   )
 }

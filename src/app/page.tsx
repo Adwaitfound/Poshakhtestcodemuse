@@ -19,8 +19,6 @@ const Customers = React.lazy(() => import('@/components/Customers'))
 const Vendors = React.lazy(() => import('@/components/Vendors'))
 const PurchaseInvoices = React.lazy(() => import('@/components/PurchaseInvoices'))
 const SalesTrends = React.lazy(() => import('@/components/SalesTrends'))
-const FinancialInsights = React.lazy(() => import('@/components/FinancialInsights'))
-const Finance = React.lazy(() => import('@/components/Finance'))
 const MoneyTruth = React.lazy(() => import('@/components/MoneyTruth'))
 const StockHistory = React.lazy(() => import('@/components/StockHistory'))
 const IntegrationsSettings = React.lazy(() => import('@/components/IntegrationsSettings'))
@@ -525,8 +523,6 @@ export default function HomePage() {
         ...(userProfile.role === 'admin'
           ? [
               { id: 'trends', label: 'Trends', icon: TrendingUpIcon },
-              { id: 'financial', label: 'Financial', icon: TrendingUpIcon },
-              { id: 'finance', label: 'Finance', icon: TrendingUpIcon },
               { id: 'money_truth', label: 'Money Truth', icon: TrendingUpIcon },
             ]
           : []),
@@ -794,17 +790,6 @@ export default function HomePage() {
             />
           </TabBoundary>
         )}
-        {activeTab === 'financial' && (
-          <TabBoundary label="Financial">
-            <FinancialInsights
-              inventoryItems={inventoryItems}
-              allOrders={allOrders}
-            />
-          </TabBoundary>
-        )}
-        {activeTab === 'finance' && (
-          <TabBoundary label="Finance"><Finance /></TabBoundary>
-        )}
         {activeTab === 'trends' && (
           <TabBoundary label="Trends">
             <SalesTrends
@@ -830,7 +815,7 @@ export default function HomePage() {
           </TabBoundary>
         )}
         {activeTab === 'money_truth' && userProfile.role === 'admin' && (
-          <TabBoundary label="Money Truth"><MoneyTruth /></TabBoundary>
+          <TabBoundary label="Money Truth"><MoneyTruth inventoryItems={inventoryItems} allOrders={allOrders} /></TabBoundary>
         )}
         </React.Suspense>
           </>

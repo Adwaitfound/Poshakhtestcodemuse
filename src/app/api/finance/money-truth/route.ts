@@ -34,10 +34,12 @@ type Agg = {
   channel: string; orders: number; units: number; revenue: number; knownCost: number
   costedOrders: number; missingCostOrders: number; returns: number; returnRevenue: number
   discounts: number; shipping: number; adsAllocated: number
+  settlementGross: number; settlementNet: number; settlementFees: number; settlementRows: number
 }
 const newAgg = (channel: string): Agg => ({
   channel, orders: 0, units: 0, revenue: 0, knownCost: 0, costedOrders: 0,
   missingCostOrders: 0, returns: 0, returnRevenue: 0, discounts: 0, shipping: 0, adsAllocated: 0,
+  settlementGross: 0, settlementNet: 0, settlementFees: 0, settlementRows: 0,
 })
 
 async function pageAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, cap = 10000): Promise<T[]> {
@@ -240,6 +242,48 @@ export async function GET(request: NextRequest) {
     channels.set('D2C Website', d2c)
   }
 
+  // ── Imported Myntra settlements (if migration has been run) ─────────────
+  let myntraSettlements: any = null
+  try {
+    const { data, error } = await db.from('marketplace_settlements')
+      .select('gross_amount,commission,fees,gst,shipping,returns,net_payable,order_id')
+      .eq('channel', 'Myntra').gte('settlement_date', fromDate).lte('settlement_date', today).limit(10000)
+    if (error) throw error
+    const rows = data || []
+    const sum = (key: string) => r2(rows.reduce((total: number, row: any) => total + n(row[key]), 0))
+    myntraSettlements = {
+      ready: true, rows: rows.length,
+      orders: new Set(rows.map((row: any) => row.order_id).filter(Boolean)).size,
+      grossAmount: sum('gross_amount'), commission: sum('commission'), fees: sum('fees'),
+      gst: sum('gst'), shipping: sum('shipping'), returns: sum('returns'), netPayable: sum('net_payable'),
+    }
+    if (rows.length) {
+      const existing = channels.get('Myntra')
+      const agg = existing || newAgg('Myntra')
+      agg.settlementGross = myntraSettlements.grossAmount
+      agg.settlementNet = myntraSettlements.netPayable
+      agg.settlementFees = r2(myntraSettlements.grossAmount - myntraSettlements.netPayable)
+      agg.settlementRows = rows.length
+      if (!existing && myntraSettlements.grossAmount > 0) {
+        // Settlement file is the only Myntra source in the app: show gross as
+        // revenue and marketplace deductions as known cost. Product cost is
+        // still missing, so the channel stays unverified.
+        agg.orders = myntraSettlements.orders || rows.length
+        agg.units = agg.orders
+        agg.revenue = myntraSettlements.grossAmount
+        agg.knownCost = Math.max(0, agg.settlementFees)
+        agg.missingCostOrders = agg.orders
+      }
+      channels.set('Myntra', agg)
+    }
+  } catch (e: any) {
+    const missing = ['42P01', 'PGRST205'].includes(e?.code) || /marketplace_settlements/.test(e?.message || '')
+    myntraSettlements = { ready: false, rows: 0, grossAmount: 0, netPayable: 0 }
+    warnings.push(missing
+      ? 'Myntra settlements are not saved yet: run the marketplace settlements migration, then import the Myntra settlement file in Money Truth → Myntra.'
+      : 'Imported Myntra settlements could not be loaded for this view.')
+  }
+
   const channelRows = Array.from(channels.values()).map(a => ({
     ...a,
     revenue: r2(a.revenue), knownCost: r2(a.knownCost), discounts: r2(a.discounts),
@@ -382,6 +426,8 @@ export async function GET(request: NextRequest) {
     payablesDue: r2(payables.reduce((s, p) => s + p.balance, 0)),
     overduePayables: r2(overduePayables.reduce((s, p) => s + p.balance, 0)),
     openingBalance,
+    myntraSettlementNet: myntraSettlements?.netPayable || 0,
+    myntraSettlementRows: myntraSettlements?.rows || 0,
   }
 
   const body = JSON.stringify({
@@ -393,10 +439,12 @@ export async function GET(request: NextRequest) {
       offlineUncostedBills, rows: costQueue,
     },
     settlementAgeing: ageing.map(b => ({ ...b, amount: r2(b.amount) })),
+    myntraSettlements,
     cashflow, bankAccounts,
     payables: payables.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 25),
     assumptions: [
       'Contribution = revenue − known product/fulfilment cost − Meta ads allocated to D2C. It is unverified until cost coverage reaches 95%.',
+      'Imported Myntra settlements show actual marketplace deductions and net payable. If Myntra orders are already in the app, settlement gross is not added again to revenue.',
       'Settlement ageing is a proxy: COD orders without a remittance date plus marketplace orders without a settlement marker. Match payouts before treating it as receivable.',
       'Cashflow inflow/outflow run-rates are the last 8 weeks of categorised bank revenue and debits, excluding owner capital and internal transfers.',
       'Known vendor payables are shown by due week. Only overdue payables are deducted in week 1 of the projection to avoid double-counting future vendor spend already inside the run-rate.',
