@@ -1,0 +1,280 @@
+'use client'
+
+import { createPortal } from 'react-dom'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { billItemLabel, billWhatsAppMessage, combineBills, billWhatsAppRecipient, type OfflineBill } from '@/lib/offline-bill'
+import { createOfflineBillJpeg, createOfflineBillPdf, printOfflineBill, saveOfflineBillImage, saveOfflineBillJpeg, saveOfflineBillPdf } from '@/lib/offline-bill-output'
+import { DrawingDialog, type DrawingCopy } from './MeasurementDrawing'
+import { orderTakenBy, tailoringFabricLabel } from '@/lib/drawing-copy-print'
+import { tailorSlipCode } from '@/lib/tailor-slip'
+import { billMoney, ukRate } from '@/lib/order-currency'
+
+export default function ReadymadeBill({ order: savedBill, onClose }: { order: OfflineBill; onClose: () => void }) {
+  const [linkedBills, setLinkedBills] = useState<OfflineBill[]>([])
+  const [combined, setCombined] = useState(false)
+  useEffect(() => {
+    if (!savedBill.id || !savedBill.billKind || savedBill.status === 'Cancelled') return
+    let active = true
+    fetch(`/api/fc/tailoring?linkedTo=${encodeURIComponent(savedBill.id)}`, { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : { orders: [] })
+      .then(data => { if (active) setLinkedBills(Array.isArray(data.orders) ? data.orders : []) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [savedBill.id, savedBill.billKind, savedBill.status])
+  const combinedBill = useMemo(() => {
+    if (!linkedBills.length) return null
+    try { return combineBills([savedBill, ...linkedBills]) } catch { return null }
+  }, [savedBill, linkedBills])
+  const order = combined && combinedBill ? combinedBill : savedBill
+  const pounds = ukRate(order) ? billMoney(order) : null
+  const money = (value: number) => pounds ? pounds(Number(value)) : Number(value).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })
+  const paper = useRef<HTMLElement | null>(null)
+  const styles = useRef<HTMLStyleElement | null>(null)
+  const outputLocked = useRef(false)
+  const [output, setOutput] = useState<'print' | 'image' | 'jpeg' | 'pdf' | 'share' | null>(null)
+  const [shareFile, setShareFile] = useState<{ file: File; signature: string; format: 'JPEG' | 'PDF' } | null>(null)
+  const [shareFormat, setShareFormat] = useState<'JPEG' | 'PDF'>('JPEG')
+  const [outputError, setOutputError] = useState('')
+  const [outputMessage, setOutputMessage] = useState('')
+  const [drawingIndex, setDrawingIndex] = useState(0)
+  const [drawingCopy, setDrawingCopy] = useState<DrawingCopy | null>(null)
+  const signature = JSON.stringify(order)
+  async function shareBill() {
+    if (outputLocked.current) return
+    setOutputError(''); setOutputMessage('')
+    if (!paper.current) { setOutputError('The bill is not ready. Reopen it and try again.'); return }
+    outputLocked.current = true; setOutput('share')
+    try {
+      if (!shareFile || shareFile.signature !== signature || shareFile.format !== shareFormat) {
+        const file = await (shareFormat === 'JPEG' ? createOfflineBillJpeg : createOfflineBillPdf)(paper.current, order.orderNumber)
+        if (!navigator.share || !navigator.canShare?.({ files: [file] })) throw new Error(`This browser cannot share ${shareFormat} files. Download ${shareFormat}, open customer WhatsApp and attach it manually.`)
+        setShareFile({ file, signature, format: shareFormat })
+        setOutputMessage(`Bill ${shareFormat} ready. Tap Share bill ${shareFormat}, select WhatsApp, then choose the customer. The share sheet cannot preselect a recipient.`)
+      } else {
+        await navigator.share({ files: [shareFile.file], title: `Poshakh bill ${order.orderNumber}`, text: billWhatsAppMessage(order) })
+        setOutputMessage('Share sheet completed. Confirm sending in WhatsApp; this app cannot verify delivery.')
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') setOutputMessage('Sharing cancelled. No send was confirmed.')
+      else setOutputError(error instanceof Error ? error.message : 'Could not share bill. Download it and attach it manually.')
+    } finally { outputLocked.current = false; setOutput(null) }
+  }
+  function openWhatsApp() {
+    setOutputError(''); setOutputMessage('')
+    try {
+      const recipient = billWhatsAppRecipient(order)
+      const message = billWhatsAppMessage(order)
+      const opened = window.open('about:blank', '_blank')
+      if (!opened) throw new Error('WhatsApp could not open. Allow pop-ups and retry.')
+      opened.opener = null
+      opened.location.href = `https://wa.me/${recipient}?text=${encodeURIComponent(message)}`
+      setOutputMessage(`WhatsApp chat requested for +${recipient}. If it did not open, allow pop-ups. Attach the downloaded bill manually; this chat button sends text only.`)
+    } catch (error) { setOutputError(error instanceof Error ? error.message : 'Could not open WhatsApp.') }
+  }
+  const exportBill = async (kind: 'print' | 'image' | 'jpeg' | 'pdf') => {
+    if (outputLocked.current) return
+    if (!paper.current || !styles.current) { setOutputError('The bill is not ready. Reopen it and try again.'); return }
+    outputLocked.current = true
+    setOutput(kind)
+    setOutputError('')
+    setOutputMessage('')
+    try {
+      if (kind === 'print') printOfflineBill(paper.current, styles.current.textContent || '', `Poshakh bill ${order.orderNumber}`)
+      else if (kind === 'pdf') await saveOfflineBillPdf(paper.current, order.orderNumber)
+      else if (kind === 'jpeg') await saveOfflineBillJpeg(paper.current, order.orderNumber)
+      else await saveOfflineBillImage(paper.current, order.orderNumber)
+      setOutputMessage(kind === 'image' ? 'PNG download started.' : kind === 'jpeg' ? 'JPEG download started. Attach the image in WhatsApp.' : kind === 'pdf' ? 'PDF download started. Open the file to print, save or share.' : 'Print view opened. Tap Print in that view. If your browser does not support printing, use Download PDF here.')
+    } catch (error) {
+      setOutputError(error instanceof Error ? error.message : 'Could not export the bill. Please try again.')
+    } finally {
+      outputLocked.current = false
+      setOutput(null)
+    }
+  }
+  const date = order.createdAt ? new Date(order.createdAt) : null
+  const total = order.totalBill ?? order.totalAmount ?? 0
+  const paid = order.advancePaid ?? order.paidAmount ?? 0
+  const balance = order.status === 'Cancelled' ? 0 : Math.max(0, Math.round((Number(total) - Number(paid)) * 100) / 100)
+  const status = order.status === 'Cancelled' ? 'Cancelled' : balance > 0 ? 'Part payment' : 'Paid in full'
+  const drawings = (order.garments || []).filter(garment => garment.measurementBook)
+  const drawing = drawings[drawingIndex]
+  const material = order.items.find(item => drawing?.materialLineId && item.id === drawing.materialLineId)
+  const fabricImage = drawing?.fabricPhotoUrl || material?.imageUrl
+  const drawingReferences = drawing ? [
+    ...(drawing.samplePhotos || []).map((src, index) => ({ src, label: `customer sample ${index + 1}`, kind: 'sample' as const })),
+    ...(drawing.customerFabricPhotos || []).map((src, index) => ({ src, label: `customer fabric ${index + 1}`, kind: 'fabric' as const })),
+    ...(drawing.measurementPhotos || []).map((src, index) => ({ src, label: `measurement sheet ${index + 1}`, kind: 'measurement' as const })),
+    ...(drawing.materials || []).filter(reference => reference.sourceImageUrl).map(reference => ({ src: reference.sourceImageUrl!, label: reference.sourceItemName || 'purchased fabric', kind: 'fabric' as const })),
+    ...(drawing.sourceImageUrl && !drawing.materials?.length ? [{ src: drawing.sourceImageUrl, label: drawing.sourceItemName || 'purchased fabric', kind: 'fabric' as const }] : []),
+    ...(fabricImage ? [{ src: fabricImage, label: drawing.fabricName || material?.itemName || 'fabric', kind: 'fabric' as const }] : []),
+  ] : []
+  return createPortal(
+    <div className="offline-bill-overlay" role="dialog" aria-modal="true" aria-label={`Bill ${order.orderNumber}`}>
+      <style ref={styles}>{`
+        .offline-bill-overlay { position: fixed; inset: 0; z-index: 200; overflow-y: auto; background: rgba(3,20,15,.94); padding: 24px 12px; color: #183c30; font-family: Arial, sans-serif; }
+        .offline-bill-overlay * { box-sizing: border-box; }
+        .offline-bill-actions { position: sticky; top: 0; z-index: 1; max-width: 640px; margin: 0 auto 16px; padding: 8px; background: #0a241b; border-radius: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+        .offline-bill-actions button { min-height: 44px; padding: 10px 16px; border: 1px solid #719083; border-radius: 8px; color: #faf7ef; background: transparent; cursor: pointer; font-size: 13px; }
+        .offline-bill-actions button:first-child { background: #d5e7a0; border-color: #d5e7a0; color: #163d2d; font-weight: 700; }
+        .offline-bill-actions button:focus-visible { outline: 3px solid #d5e7a0; outline-offset: 3px; }
+        .offline-bill-actions button:disabled { opacity: .6; cursor: wait; }
+        .offline-bill-output-message { width: 100%; margin: 0; color: #faf7ef; font-size: 13px; }
+        .offline-bill-output-error { color: #ffb7b7; }
+        .offline-bill-drawings { width: 100%; padding: 12px; border: 1px solid #416b55; border-radius: 12px; color: #faf7ef; }
+        .offline-bill-drawings p { margin: 0 0 8px; font-size: 13px; }
+        .offline-bill-drawings label { display: block; margin-bottom: 8px; font-size: 13px; }
+        .offline-bill-drawings select { min-height: 44px; margin-left: 8px; padding: 8px; max-width: 100%; background: #0a241b; border: 1px solid #719083; border-radius: 8px; color: #faf7ef; }
+        .offline-bill-drawings-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+        .offline-bill-actions .offline-bill-drawings button:first-child { background: transparent; border-color: #719083; color: #faf7ef; }
+        .offline-bill-paper { max-width: 640px; margin: 0 auto; background: #faf8f1; padding: 36px; border-top: 5px solid #18553d; box-shadow: 0 20px 70px #0005; }
+        .offline-bill-paper p, .offline-bill-paper h2, .offline-bill-paper dl, .offline-bill-paper dd { margin: 0; }
+        .offline-bill-brand { text-align: center; padding-bottom: 24px; border-bottom: 1px solid #becbbd; }
+        .offline-bill-logo { width: 56px; height: 56px; object-fit: contain; margin: 0 auto 8px; display: block; mix-blend-mode: multiply; }
+        .offline-bill-wordmark { font-family: Georgia, serif; font-size: 36px; font-weight: 400; letter-spacing: .2em; padding-left: .2em; line-height: 1.2; }
+        .offline-bill-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .17em; text-transform: uppercase; color: #536c5d; }
+        .offline-bill-brand .offline-bill-eyebrow { margin-top: 10px; }
+        .offline-bill-meta { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 22px 0; border-bottom: 1px dashed #aebdad; }
+        .offline-bill-reference { font-size: 16px; font-weight: 700; margin-top: 6px !important; overflow-wrap: anywhere; }
+        .offline-bill-date { color: #536c5d; font-size: 12px; margin-top: 7px !important; line-height: 1.5; }
+        .offline-bill-status { font-size: 11px; font-weight: 700; border: 1px solid #adbca4; border-radius: 30px; padding: 7px 11px; white-space: nowrap; }
+        .offline-bill-customer { padding: 22px 0; }
+        .offline-bill-customer strong { display: block; font-family: Georgia, serif; font-size: 22px; font-weight: 400; margin: 7px 0; overflow-wrap: anywhere; }
+        .offline-bill-phone { font-size: 13px; color: #536c5d; }
+        .offline-bill-columns, .offline-bill-item-heading { display: flex; justify-content: space-between; gap: 16px; }
+        .offline-bill-columns { border-top: 1px solid #becbbd; border-bottom: 1px solid #becbbd; padding: 11px 0; }
+        .offline-bill-item { padding: 17px 0; border-bottom: 1px solid #dce1d4; break-inside: avoid; }
+        .offline-bill-item-name { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+        .offline-bill-item-amount { flex-shrink: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.5; }
+        .offline-bill-item-detail { color: #536c5d; font-size: 12px; line-height: 1.6; margin-top: 5px !important; }
+        .offline-bill-barcode { font-family: monospace; font-size: 10px; line-height: 1.6; color: #536c5d; overflow-wrap: anywhere; margin-top: 5px !important; }
+        .offline-bill-recovery { font-size: 11px; color: #795b22; line-height: 1.5; margin-top: 6px !important; }
+        .offline-bill-totals { margin-top: 24px !important; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 13px 16px; font-size: 13px; font-variant-numeric: tabular-nums; }
+        .offline-bill-totals dd { text-align: right; font-size: 18px; }
+        .offline-bill-total-label, .offline-bill-totals .offline-bill-total-value { font-family: Georgia, serif; font-size: 30px; padding-bottom: 12px; border-bottom: 1px solid #becbbd; }
+        .offline-bill-balance { font-weight: 700; }
+        .offline-bill-payment { margin-top: 18px !important; padding-top: 14px; border-top: 1px dashed #aebdad; font-size: 12px; color: #536c5d; }
+        .offline-bill-notes { margin-top: 20px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .offline-bill-footer { margin-top: 30px; border-top: 1px solid #becbbd; padding-top: 24px; text-align: center; break-inside: avoid; }
+        .offline-bill-footer-title { font-family: Georgia, serif; font-size: 21px; }
+        .offline-bill-footer-copy { font-size: 12px; line-height: 1.7; color: #536c5d; margin-top: 8px !important; }
+        .offline-bill-contact { margin-top: 14px; display: grid; gap: 6px; font-size: 12px; line-height: 1.6; }
+        .offline-bill-contact a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+        .offline-bill-contact a:hover { text-decoration: underline; }
+        .offline-bill-website-qr { display: block; width: 112px; height: 112px; margin: 16px auto 6px; background: white; }
+        @media (max-width: 420px) {
+          .offline-bill-paper { padding: 24px 18px; }
+          .offline-bill-wordmark { font-size: 30px; }
+          .offline-bill-total-label, .offline-bill-totals .offline-bill-total-value { font-size: 26px; }
+        }
+        @media print {
+          body > *:not(.offline-bill-overlay) { display: none !important; }
+          .offline-bill-overlay { position: static !important; overflow: visible !important; background: white !important; padding: 0 !important; color: black; }
+          .offline-bill-paper { width: 100%; max-width: 170mm !important; border: 0 !important; padding: 0 !important; box-shadow: none; background: white; }
+          .offline-bill-actions { display: none !important; }
+          .offline-bill-paper * { color: black !important; }
+          .offline-bill-logo { mix-blend-mode: normal; }
+        }
+      `}</style>
+      <div className="offline-bill-actions">
+        <button type="button" disabled={output !== null} onClick={() => void exportBill('print')}>{output === 'print' ? 'Preparing print…' : 'Print / Save PDF'}</button>
+        <button type="button" disabled={output !== null} onClick={() => void exportBill('pdf')}>{output === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button>
+        <button type="button" disabled={output !== null} onClick={() => void exportBill('image')}>{output === 'image' ? 'Saving image…' : 'Save as image (PNG)'}</button>
+        <button type="button" disabled={output !== null} onClick={() => void exportBill('jpeg')}>{output === 'jpeg' ? 'Preparing JPEG…' : 'Download JPEG'}</button>
+        <button type="button" disabled={output !== null} onClick={openWhatsApp}>Send to WhatsApp</button>
+        <label style={{ color: '#faf7ef', fontSize: 13 }}>Attachment <select aria-label="Bill attachment format" value={shareFormat} disabled={output !== null} onChange={event => { setShareFormat(event.target.value === 'PDF' ? 'PDF' : 'JPEG'); setOutputMessage(''); setOutputError('') }} style={{ minHeight: 44, background: '#0a241b', color: '#faf7ef', border: '1px solid #719083', borderRadius: 8, padding: 8 }}><option>JPEG</option><option>PDF</option></select></label>
+        <button type="button" disabled={output !== null} onClick={() => void shareBill()}>{output === 'share' ? 'Preparing / sharing…' : shareFile?.signature === signature && shareFile.format === shareFormat ? `Share bill ${shareFormat}` : 'Prepare bill to share'}</button>
+        <button type="button" disabled={output !== null} onClick={onClose}>Close bill</button>
+        {combinedBill && <label style={{ width: '100%', color: '#faf7ef', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+          <input type="checkbox" checked={combined} disabled={output !== null} onChange={event => { setCombined(event.target.checked); setShareFile(null); setOutputMessage(''); setOutputError('') }} style={{ width: 22, height: 22 }} />
+          Combined bill (products + tailoring) · includes {linkedBills.map(bill => bill.orderNumber).join(', ')}
+        </label>}
+        {(drawings.length > 0 || order.billKind === 'tailoring') && <section className="offline-bill-drawings" aria-label="Drawing copies">
+          <p><strong>Drawing copies</strong> · Print separately from the bill</p>
+          {drawings.length ? <>
+            {drawings.length > 1 && <label>Garment <select aria-label="Drawing garment" value={drawingIndex} onChange={event => setDrawingIndex(Number(event.target.value))}>{drawings.map((garment, index) => <option key={garment.id || index} value={index}>{garment.type || 'Garment'} · {index + 1}</option>)}</select></label>}
+            <div className="offline-bill-drawings-buttons">{(['customer', 'poshakh', 'tailor'] as const).map(copy => <button key={copy} type="button" disabled={output !== null} onClick={() => setDrawingCopy(copy)}>{copy === 'poshakh' ? 'Poshakh' : copy === 'tailor' ? 'Tailor' : 'Customer'} copy</button>)}</div>
+            <p style={{ margin: '8px 0 0' }}>Tailor copies omit price fields. Check handwriting and instructions for prices before sharing.</p>
+          </> : <p>No saved drawing for this order yet.</p>}
+        </section>}
+        {outputError && <p role="alert" className="offline-bill-output-message offline-bill-output-error">{outputError}</p>}
+        {outputMessage && <p role="status" className="offline-bill-output-message">{outputMessage}</p>}
+      </div>
+      <section ref={paper} className="offline-bill-paper">
+        <header className="offline-bill-brand">
+          <img src="/poshakh-logo.png" alt="" className="offline-bill-logo" width={56} height={56} />
+          <h2 className="offline-bill-wordmark">POSHAKH</h2>
+          <p className="offline-bill-eyebrow">{order.storeName || `Poshakh ${(order.storeId || 'fc').toUpperCase()} Offline`}</p>
+        </header>
+        <div className="offline-bill-meta">
+          <div>
+            <p className="offline-bill-eyebrow">{order.combinedFrom ? 'Combined receipt · products + tailoring' : order.billKind === 'tailoring' ? 'Tailoring receipt' : 'Sales receipt'}</p>
+            <p className="offline-bill-reference">{order.orderNumber}</p>
+            {order.relatedProductOrderNumber && <p className="offline-bill-small">Material from product bill {order.relatedProductOrderNumber}</p>}
+            {order.orderDate && <p className="offline-bill-date">Order date: {new Date(`${order.orderDate}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' })}</p>}
+            {date && !Number.isNaN(date.getTime()) && <p className="offline-bill-date">{date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</p>}
+          </div>
+          <span className="offline-bill-status">{status}</span>
+        </div>
+        <div className="offline-bill-customer">
+          <p className="offline-bill-eyebrow">Prepared for</p>
+          <strong>{order.customerName}</strong>
+          {(order.phone || order.customerPhone) && <p className="offline-bill-phone">{order.phone || order.customerPhone}</p>}
+          {order.address && <p className="offline-bill-phone" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{order.address}</p>}
+        </div>
+        <div className="offline-bill-columns offline-bill-eyebrow"><span>Your selection</span><span>Amount</span></div>
+        <div>
+          {order.items.map((item, index) => <div key={index} className="offline-bill-item">
+            {item.group && <p className="offline-bill-eyebrow" style={{ marginBottom: 10 }}>{item.group}</p>}
+            <div className="offline-bill-item-heading">
+              <p className="offline-bill-item-name">{billItemLabel(item)}{item.size && item.size !== 'quantity' ? ` (${item.size})` : ''}</p>
+              <p className="offline-bill-item-amount">{money(Number(item.price) * Number(item.qty))}</p>
+            </div>
+            <p className="offline-bill-item-detail">{item.qty}{item.unitType === 'fabric_roll' ? ' m' : item.lineType === 'service' ? ' service' : item.lineType === 'fabric' ? ' charge' : ' pcs'} x {money(item.price)}</p>
+            {(!item.lineType || item.barcodes?.length) && <p className="offline-bill-barcode">Barcode: {item.barcodes?.join(', ') || 'Not recorded'}</p>}
+            {item.nameRecovered && <p className="offline-bill-recovery">Name recovered from linked stock; original bill name was missing.</p>}
+          </div>)}
+        </div>
+        <dl className="offline-bill-totals">
+          {Number(order.discountTotal) > 0 && <>
+            <dt>Subtotal</dt><dd>{money(order.subtotal ?? Number(total) + Number(order.discountTotal))}</dd>
+            {Number(order.discount?.offerAmount) > 0 && <><dt>Offer {order.discount?.offer?.code}</dt><dd>−{money(order.discount!.offerAmount)}</dd></>}
+            {Number(order.discount?.manualAmount) > 0 && <><dt>Manual discount</dt><dd>−{money(order.discount!.manualAmount)}</dd></>}
+            {!order.discount && <><dt>Discount</dt><dd>−{money(order.discountTotal!)}</dd></>}
+          </>}
+          {order.combinedFrom?.map(part => <Fragment key={part.orderNumber}><dt>{part.billKind === 'tailoring' ? 'Tailoring' : 'Products'} · {part.orderNumber}</dt><dd>{money(part.total)}</dd></Fragment>)}
+          <dt className="offline-bill-total-label">Total bill</dt><dd className="offline-bill-total-value">{money(total)}</dd>
+          <dt>Amount paid</dt><dd>{money(paid)}</dd>
+          <dt className="offline-bill-balance">Balance due</dt><dd className="offline-bill-balance">{money(balance)}</dd>
+          {order.status === 'Cancelled' && <><dt>Refunded</dt><dd>{money(order.refundedAmount ?? 0)}</dd></>}
+        </dl>
+        <p className="offline-bill-payment">Payment method: {order.paymentMode || 'Not recorded'}</p>
+        {(order.paymentReceipts || []).filter(receipt => receipt.amount > 0).length > 1 && (order.paymentReceipts || []).filter(receipt => receipt.amount > 0).map((receipt, index) =>
+          <p className="offline-bill-payment" key={index}>{receipt.paymentMode || 'Unclassified'}: {money(receipt.amount)}</p>)}
+        {order.notes && <div className="offline-bill-notes"><p className="offline-bill-eyebrow">A little note</p><p>{order.notes}</p></div>}
+        <footer className="offline-bill-footer">
+          <p className="offline-bill-footer-title">Thank you for choosing Poshakh.</p>
+          <p className="offline-bill-footer-copy">Keep this receipt for your records.</p>
+          <div className="offline-bill-contact" aria-label="Poshakh contact details">
+            <a href="tel:+918484820051">Phone: 8484820051</a>
+            <a href="mailto:contact@poshakhfabrics.com">contact@poshakhfabrics.com</a>
+            <a href="https://www.poshakhfabrics.com" target="_blank" rel="noopener noreferrer">www.poshakhfabrics.com</a>
+          </div>
+          <a href="https://www.poshakhfabrics.com" target="_blank" rel="noopener noreferrer" aria-label="Visit the Poshakh website">
+            <img src="/poshakh-website-qr.svg" alt="QR code for https://www.poshakhfabrics.com" className="offline-bill-website-qr" width={112} height={112} />
+          </a>
+          <p className="offline-bill-footer-copy">Scan to explore Poshakh</p>
+          <p className="offline-bill-eyebrow" style={{ marginTop: 16 }}>Poshakh - A Legacy of Fabric</p>
+        </footer>
+      </section>
+      {drawing && drawingCopy && <DrawingDialog key={`${drawingIndex}-${drawingCopy}`} value={drawing.measurementBook} references={drawingReferences} readOnly initialCopy={drawingCopy} initialPreview onClose={() => setDrawingCopy(null)} details={{
+        type: drawing.type || 'Garment', measurements: drawing.measurements || {}, unit: drawing.measurementUnit || 'in', confirmed: !!drawing.measurementsConfirmed,
+        instructions: drawing.instructions || '', customerName: order.customerName, orderNumber: order.orderNumber, slipCode: order.id && drawing.id ? tailorSlipCode(order.id, drawing.id) : undefined, orderDate: order.orderDate, takenBy: orderTakenBy(order),
+        dueDate: drawing.dueDate, quantity: drawing.quantity, fabric: tailoringFabricLabel(drawing), addons: drawing.addons,
+        ...(drawing.serviceCharge !== undefined || drawing.addonCharges !== undefined ? { garmentCharge: Number(drawing.serviceCharge || 0) + Number(drawing.addonCharges || 0) } : {}),
+        ...(order.totalBill !== undefined || order.totalAmount !== undefined ? { billTotal: Number(total) } : {}),
+        ...(order.advancePaid !== undefined || order.paidAmount !== undefined ? { paid: Number(paid) } : {}),
+        ...(order.status === 'Cancelled' ? { balanceDue: 0 } : {}),
+      }} />}
+    </div>, document.body,
+  )
+}
