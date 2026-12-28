@@ -1,0 +1,230 @@
+import type { MeasurementBook } from './measurement-book'
+import { billMoney, ukRate } from './order-currency'
+
+export interface OfflineBillItem {
+  id?: string
+  imageUrl?: string
+  stockId?: string
+  productId?: string
+  itemName?: string | null
+  size?: string | null
+  qty: number
+  price: number
+  barcodes?: string[]
+  unitType?: string
+  nameRecovered?: boolean
+  lineType?: 'service' | 'fabric'
+  /** Heading shown above this line on a combined receipt. */
+  group?: string
+}
+
+export interface BillGarment {
+  id?: string
+  type?: string
+  quantity?: number
+  serviceCharge?: number | string
+  addonCharges?: number | string
+  fabricRevenue?: number | string
+  fabricMeters?: number | string
+  fabricName?: string
+  fabricPhotoUrl?: string
+  addons?: string[]
+  measurementBook?: MeasurementBook
+  measurements?: Record<string, string>
+  measurementUnit?: 'in' | 'cm'
+  measurementsConfirmed?: boolean
+  instructions?: string
+  customerFabricPhotos?: string[]
+  samplePhotos?: string[]
+  measurementPhotos?: string[]
+  materialLineId?: string | null
+  sourceItemName?: string
+  sourceImageUrl?: string
+  materials?: { sourceItemName?: string; sourceImageUrl?: string; usage?: string; quantity?: string }[]
+  dueDate?: string
+  sourceOrderId?: string
+  sourceOrderNumber?: string
+  customerFabricQty?: string
+}
+
+/** Price staff sent for a Customer App custom design request; dueNow = fabric + 20% tailoring deposit. */
+export interface CustomerAppQuote {
+  fabric: number; tailoring: number; deposit: number; balance: number; dueNow: number; dueNowPaise: number
+  message?: string; readyBy?: string; sentAt: string; sentBy?: string; paidAt?: string
+  /** 1 for the first quote; each staff update adds one. */
+  revision?: number; previousDueNow?: number; callRequested?: boolean
+  uk?: { fabric: number; tailoring: number; deposit: number; balance: number; dueNow: number; total: number; currency: 'GBP'; rate: { gbpPerInr: number; date: string }; base: { fabric: number; tailoring: number } }
+}
+
+export interface OfflineBill {
+  source?: string
+  appOrderRef?: string
+  appIntakeKind?: 'payment' | 'quote'
+  appMarket?: 'GB'
+  appExchangeRate?: { gbpPerInr: number; date?: string }
+  appPaymentRate?: { gbpPerInr: number; date?: string }
+  appCustomerEmail?: string
+  appCommunicationPhone?: string
+  shopifyOrderName?: string
+  shopifyDraftId?: string
+  shopifyOrderId?: string
+  quoteEstimate?: number
+  quote?: CustomerAppQuote
+  id?: string
+  customerId?: string
+  billKind?: 'product' | 'tailoring'
+  purchaseId?: string
+  relatedProductOrderId?: string
+  relatedProductOrderNumber?: string
+  orderNumber: string
+  customerName: string
+  phone?: string
+  customerPhone?: string
+  address?: string
+  storeId?: string
+  storeName?: string
+  createdAt?: string
+  createdBy?: string
+  orderDate?: string
+  items: OfflineBillItem[]
+  garments?: BillGarment[]
+  totalBill?: number
+  totalAmount?: number
+  advancePaid?: number
+  paidAmount?: number
+  balanceDue?: number
+  balanceAmount?: number
+  paymentMode?: string
+  paymentReceipts?: { amount: number; receivedAt: string | null; paymentMode?: string | null; correctionOf?: number; reason?: string; correctedBy?: string }[]
+  status?: string
+  refundedAmount?: number
+  notes?: string
+  subtotal?: number
+  discountTotal?: number
+  discount?: {
+    offer?: { code: string; name: string } | null
+    offerAmount: number
+    manualAmount: number
+    manual?: { reason: string } | null
+  }
+  /** Set when this receipt merges several saved bills. */
+  combinedFrom?: { orderNumber: string; billKind?: 'product' | 'tailoring'; total: number; paid: number }[]
+
+}
+
+/** Merges a product bill and its linked tailoring bills into one customer receipt. */
+export function combineBills(bills: OfflineBill[]): OfflineBill {
+  const live = bills.filter(bill => bill.status !== 'Cancelled')
+  if (live.length < 2) return bills[0]
+  if (live.some(bill => ukRate(bill))) throw new Error('UK bills cannot be combined.')
+  const ordered = [...live].sort((a, b) => (a.billKind === 'product' ? 0 : 1) - (b.billKind === 'product' ? 0 : 1)
+    || String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
+  const parts = ordered.map(bill => ({ bill, ...billPaymentSummary(bill) }))
+  const sum = (values: number[]) => Math.round(values.reduce((total, value) => total + value, 0) * 100) / 100
+  const total = sum(parts.map(part => part.total))
+  const paid = sum(parts.map(part => part.paid))
+  const discountTotal = sum(ordered.map(bill => Number(bill.discountTotal || 0)))
+  const modes = Array.from(new Set(ordered.map(bill => bill.paymentMode).filter((mode): mode is string => !!mode)))
+  const first = ordered[0]
+  return {
+    ...first,
+    billKind: undefined,
+    relatedProductOrderNumber: undefined,
+    orderNumber: ordered.map(bill => bill.orderNumber).join(' + '),
+    createdAt: ordered.map(bill => bill.createdAt).filter(Boolean).sort()[0] || first.createdAt,
+    items: ordered.flatMap(bill => bill.items.map((item, index) => index === 0
+      ? { ...item, group: `${bill.billKind === 'tailoring' ? 'Tailoring' : 'Products'} · ${bill.orderNumber}` } : item)),
+    garments: ordered.flatMap(bill => bill.garments || []),
+    totalBill: total, totalAmount: total, advancePaid: paid, paidAmount: paid,
+    balanceDue: Math.max(0, sum([total, -paid])), balanceAmount: Math.max(0, sum([total, -paid])),
+    paymentMode: modes.join(', ') || undefined,
+    paymentReceipts: ordered.flatMap(bill => bill.paymentReceipts || []),
+    discountTotal, subtotal: discountTotal > 0 ? sum([total, discountTotal]) : undefined, discount: undefined,
+    notes: ordered.map(bill => bill.notes?.trim()).filter(Boolean).join('\n\n') || undefined,
+    status: parts.every(part => part.pending === 0) ? 'Paid' : first.status,
+    combinedFrom: parts.map(part => ({ orderNumber: part.bill.orderNumber, billKind: part.bill.billKind, total: part.total, paid: part.paid })),
+  }
+}
+
+export function billPaymentSummary(order: OfflineBill) {
+  const total = Number(order.totalBill ?? order.totalAmount ?? 0)
+  const paid = Number(order.advancePaid ?? order.paidAmount ?? 0)
+  if (![total, paid].every(value => Number.isFinite(value) && value >= 0)) throw new Error('Bill payment amounts are invalid. Reopen the saved bill before sharing.')
+  return { total, paid, pending: order.status === 'Cancelled' ? 0 : Math.max(0, Math.round((total - paid) * 100) / 100) }
+}
+
+export function billWhatsAppMessage(order: OfflineBill) {
+  const { total, paid, pending } = billPaymentSummary(order)
+  const money = ukRate(order) ? billMoney(order) : (value: number) => value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })
+  return [
+    `Hi ${order.customerName || 'there'},`,
+    order.status === 'Cancelled' ? 'Your bill has been cancelled.' : "Thank you for shopping with us! Here's your bill.",
+    `Bill: ${order.orderNumber}`,
+    ...(order.combinedFrom ? ['Combined product + tailoring bill'] : order.billKind ? [`${order.billKind === 'tailoring' ? 'Tailoring services' : 'Product purchase'} bill`] : []),
+    `Total: ${money(total)}`,
+    `Paid: ${money(paid)}`,
+    `Pending: ${money(pending)}`,
+    ...(order.status === 'Cancelled' ? [`Refunded: ${money(Number(order.refundedAmount || 0))}`] : []),
+    '— Poshakh',
+  ].join('\n')
+}
+
+export function billWhatsAppRecipient(order: OfflineBill) {
+  const raw = order.phone?.trim() || order.customerPhone?.trim() || '8484820051'
+  let digits = raw.replace(/[\s()+-]/g, '')
+  if (!/^\d+$/.test(digits)) throw new Error('Customer phone is invalid. Correct it before opening WhatsApp.')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1)
+  if (digits.length === 10) digits = `91${digits}`
+  if (digits.length < 11 || digits.length > 15 || digits.startsWith('0')) throw new Error('Use a valid customer phone with country code.')
+  return digits
+}
+
+export function billItemLabel(item: OfflineBillItem) {
+  const name = item.itemName?.trim()
+  return name && name !== 'null' && name !== 'undefined'
+    ? name
+    : `Unresolved item (${item.barcodes?.join(', ') || item.productId || item.stockId || 'missing reference'})`
+}
+
+interface OrderCharges {
+  serviceCharge?: number | string
+  addonCharges?: number | string
+  fabricRevenue?: number | string
+  fabricMeters?: number | string
+  fabricName?: string
+}
+
+export function orderReceipt(order: Omit<OfflineBill, 'items'> & OrderCharges & {
+  items?: OfflineBillItem[]
+  garmentType?: string
+  unifiedCheckout?: boolean
+  garments?: BillGarment[]
+}): OfflineBill {
+  const items = [...(order.items || [])]
+  const garments = order.garments || []
+  const service = (name: string, amount: number) => {
+    if (amount > 0) items.push({ itemName: name, qty: 1, price: amount, lineType: 'service' })
+  }
+  const fabric = (name: string, metres: number, revenue: number) => {
+    if (revenue > 0) items.push({
+      itemName: name, qty: metres > 0 ? metres : 1,
+      price: metres > 0 ? revenue / metres : revenue,
+      lineType: 'fabric', ...(metres > 0 ? { unitType: 'fabric_roll' } : {}),
+    })
+  }
+  if (garments.length) {
+    for (const garment of garments) {
+      service(`${garment.type || 'Stitching'}${order.unifiedCheckout && Number(garment.quantity) > 1 ? ` × ${garment.quantity} (total)` : ''}`, Number(garment.serviceCharge || 0))
+      service(`${garment.type || 'Garment'} add-ons${garment.addons?.length ? `: ${garment.addons.join(', ')}` : ''}`, Number(garment.addonCharges || 0))
+      fabric(`Fabric: ${garment.fabricName || garment.type || 'Fabric'}`, Number(garment.fabricMeters || 0), Number(garment.fabricRevenue || 0))
+    }
+  } else {
+    service(order.garmentType || 'Stitching', Number(order.serviceCharge || 0))
+    service('Add-ons', Number(order.addonCharges || 0))
+  }
+  if (!garments.some(garment => Number(garment.fabricRevenue || 0) > 0)) {
+    fabric(`Fabric: ${order.fabricName || 'Fabric'}`, Number(order.fabricMeters || 0), Number(order.fabricRevenue || 0))
+  }
+  return { ...order, items }
+}
