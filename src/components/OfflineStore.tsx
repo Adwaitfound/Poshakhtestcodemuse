@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { withCurrentCustomerNames } from '@/lib/offline-customer-names'
 import { supabase } from '@/lib/supabase'
-import FCDashboard from './fc/FCDashboard'
+import StoresHome from './fc/StoresHome'
 import FCOrders from './fc/FCOrders'
 import TailoringQueue from './fc/TailoringQueue'
 import FCCustomers from './fc/FCCustomers'
@@ -91,8 +91,10 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
     return localStorage.getItem('poshakh-offline-store') === 'br' ? 'br' : 'fc'
   })
   const [storedOrders, setOrders] = useState<any[]>([])
+  const [storedAllOrders, setAllOrders] = useState<any[]>([])
   const [customers, setCustomers] = useState<any[]>([])
   const orders = useMemo(() => withCurrentCustomerNames(storedOrders, customers), [storedOrders, customers])
+  const allOrders = useMemo(() => withCurrentCustomerNames(storedAllOrders, customers), [storedAllOrders, customers])
   const [customerBill, setCustomerBill] = useState<{ kind: BillKind; customer: CustomerProfile; relatedOrder?: CustomerOrder } | null>(null)
   const [customerOrder, setCustomerOrder] = useState<Pick<CustomerOrder, 'id'> | null>(null)
   const [floorOrder, setFloorOrder] = useState<Pick<CustomerOrder, 'id'> | null>(null)
@@ -265,12 +267,14 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       const unwrap = (rows: any[]) => rows.map(r => ({ id: r.id, ...(r.data || {}) }))
       // orders come back as flat fields (not wrapped in data) — map directly
       // Normalize legacy Firebase field names (totalBill→totalAmount, balanceDue→balanceAmount, phone→customerPhone)
-      setOrders((ordRes.data || []).filter((r: any) => (r.storeId || 'fc') === selectedStoreId).map((r: any) => ({
+      const normalizedOrders = (ordRes.data || []).map((r: any) => ({
         ...r,
         totalAmount: r.totalAmount ?? r.totalBill,
         balanceAmount: r.balanceAmount ?? r.balanceDue,
         customerPhone: r.customerPhone || r.phone || '',
-      })))
+      }))
+      setAllOrders(normalizedOrders)
+      setOrders(normalizedOrders.filter((r: any) => (r.storeId || 'fc') === selectedStoreId))
       if (custRes) setCustomers((custRes.data || []).map((row: any) => ({ ...row.data, id: row.id, createdFromStore: row.data?.createdFromStore || 'fc' })))
       if (pricesRes?.data) {
         const { id, created_at, updated_at, data: pData, ...legacyCols } = pricesRes.data as any
@@ -738,9 +742,21 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
   }
 
 
+  const visibleTabs = [
+    ...TABS.filter(tab => (access.isAdmin || tab.id !== 'tailor-floor') && (access.canSeeMoney || !['finance', 'prices', 'discounts'].includes(tab.id))
+      && (access.canViewStoreFinance || tab.id !== 'finance')
+      && (access.canManagePrices || tab.id !== 'prices')
+      && (access.canManageDiscounts || tab.id !== 'discounts')
+      && (access.canBrowseCustomers || tab.id !== 'customers')),
+    ...(!isOfflineOperationsLead(userProfile) ? [{ id: 'approvals', label: access.canApprove ? 'Approvals' : 'My requests', icon: '✅' }] : []),
+    ...(access.canRecordCash ? [{ id: 'cash', label: 'Cash count', icon: '💵' }] : []),
+    ...(access.isAdmin ? [{ id: 'vendors', label: 'Vendors', icon: '🧾' }, { id: 'stock-insights', label: 'Stock insights', icon: '📈' }, { id: 'meta-sales', label: 'Meta sales', icon: '📣' }, { id: 'whatsapp', label: 'WhatsApp', icon: '💬' }] : []),
+    ...(access.canManageTeam ? [{ id: 'team', label: 'Team', icon: '🧑‍🤝‍🧑' }] : []),
+  ]
+
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <div className="d-offline min-h-screen pb-28" data-tab={activeTab} data-store={offlineStoreId}>
+    <div className="d-offline d-mode-enter min-h-screen pb-28" data-tab={activeTab} data-store={offlineStoreId}>
       <header className="d-topbar">
         <div className="d-topbar-row">
           <div className="d-brand-wrap">
@@ -758,19 +774,9 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
         {(orderAlertError || orderAlertDeliveryError) && <p role="alert" className="mx-auto max-w-7xl px-3 py-2 text-sm text-amber-200">{orderAlertError || orderAlertDeliveryError}</p>}
       </header>
 
-      <nav aria-label="PoshakhFC sections" className="d-offline-tabs px-2 py-2">
+      {activeTab !== 'dashboard' && <nav aria-label="PoshakhFC sections" className="d-offline-tabs px-2 py-2">
         <div className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto p-1 sm:flex-wrap">
-        {[
-          ...TABS.filter(tab => (access.isAdmin || tab.id !== 'tailor-floor') && (access.canSeeMoney || !['finance', 'prices', 'discounts'].includes(tab.id))
-            && (access.canViewStoreFinance || tab.id !== 'finance')
-            && (access.canManagePrices || tab.id !== 'prices')
-            && (access.canManageDiscounts || tab.id !== 'discounts')
-            && (access.canBrowseCustomers || tab.id !== 'customers')),
-          ...(!isOfflineOperationsLead(userProfile) ? [{ id: 'approvals', label: access.canApprove ? 'Approvals' : 'My requests', icon: '✅' }] : []),
-          ...(access.canRecordCash ? [{ id: 'cash', label: 'Cash count', icon: '💵' }] : []),
-          ...(access.isAdmin ? [{ id: 'vendors', label: 'Vendors', icon: '🧾' }, { id: 'stock-insights', label: 'Stock insights', icon: '📈' }, { id: 'meta-sales', label: 'Meta sales', icon: '📣' }, { id: 'whatsapp', label: 'WhatsApp', icon: '💬' }] : []),
-          ...(access.canManageTeam ? [{ id: 'team', label: 'Team', icon: '🧑‍🤝‍🧑' }] : []),
-        ].map(tab => (
+        {visibleTabs.map(tab => (
           <button
             key={tab.id}
             type="button"
@@ -787,10 +793,10 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
           </button>
         ))}
         </div>
-      </nav>
+      </nav>}
 
       <main className="d-main mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6" data-tab={activeTab}>
-      <section className="d-store-hero">
+      {activeTab !== 'dashboard' && <section className="d-store-hero">
         <div>
           <h1>{offlineStoreId === 'fc' ? 'FC Road' : 'Baner'}</h1>
           <p>{activeTab === 'dashboard' ? 'Sales, trials, balance pending and what needs you.' : activeTab === 'fabrics' ? 'Store inventory with images — search, filter, tap a card.' : activeTab === 'orders' ? 'Bills and tailoring orders for this store.' : 'Same store data, new layout.'}</p>
@@ -808,7 +814,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
             <a href="/scan">Scan</a>
           </div>
         </div>
-      </section>
+      </section>}
       {activeTab === 'fabrics' && <IncomingTransfers storeId={offlineStoreId} onReceived={() => void loadAll(true, offlineStoreId, true)} />}
       {activeTab === 'tailor-floor' && access.isAdmin && <>
         <TailoringQueue key={`floor-${offlineStoreId}`} storeId={offlineStoreId} orders={orders} floor={{ isAdmin: access.isAdmin, revision: floorRevision }} onOpen={order => setFloorOrder({ id: order.id })} />
@@ -826,14 +832,20 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       ) : (
         <>
           {activeTab === 'dashboard' && (
-            <FCDashboard
-              orders={orders}
+            <StoresHome
+              allOrders={allOrders}
               customers={customers}
-              onOpenOrder={id => { setCustomerOrder({ id }); setActiveTab('orders') }}
-              onGoToOrders={() => setActiveTab('orders')}
-              onGoToFinance={() => setActiveTab('finance')}
+              prices={prices}
+              stockItems={fcFabrics}
+              currentStore={offlineStoreId}
+              lockedStore={access.lockedStore}
               hideMoney={!access.canSeeMoney}
               hideRevenue={!access.canSeeRevenue}
+              subnav={visibleTabs}
+              onSelectStore={switchStore}
+              onGoTab={setActiveTab}
+              onOpenOrder={(id, store) => { if (store !== offlineStoreId && !access.lockedStore) switchStore(store); setCustomerOrder({ id }); setActiveTab('orders') }}
+              onNewBill={() => setActiveTab('orders')}
             />
           )}
           {activeTab === 'orders' && (

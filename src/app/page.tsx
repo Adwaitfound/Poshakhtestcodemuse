@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { supabase } from '@/lib/supabase'
 import { FABRICS_TABLE, ORDERS_TABLE, DEFAULT_ORDER_COSTS, isOwner } from '@/lib/utils'
 import { useAuth } from '@/context/AuthProvider'
@@ -182,12 +183,24 @@ export default function HomePage() {
   })
   const workspacePaused = MASTER_OFFLINE_PAUSED && (userProfile?.role === 'fc' || (userProfile?.role === 'admin' && storeMode === 'poshakhfc'))
 
+  // Preload the Stores chunk so Readymade ⇄ Stores slides with no loading flash.
+  useEffect(() => {
+    if (userProfile?.role !== 'admin') return
+    const idle = (window as any).requestIdleCallback as ((cb: () => void) => number) | undefined
+    const preload = () => { void import('@/components/OfflineStore') }
+    if (idle) idle(preload); else { const t = setTimeout(preload, 1200); return () => clearTimeout(t) }
+  }, [userProfile?.role])
+
   const switchStoreMode = (mode: 'readymade' | 'poshakhfc' | 'fba') => {
     if (tailorSavePending) { notify.error('Retry the pending Tailor production save before switching stores.'); return }
-    setStoreMode(mode)
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('poshakh-store-mode', mode)
+    const apply = () => {
+      setStoreMode(mode)
+      if (typeof window !== 'undefined') localStorage.setItem('poshakh-store-mode', mode)
     }
+    const startViewTransition = (document as any).startViewTransition as ((cb: () => void) => void) | undefined
+    if (startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      startViewTransition(() => flushSync(apply))
+    } else apply()
   }
 
   // Track last successful data load timestamp to avoid redundant re-fetches
@@ -494,7 +507,7 @@ export default function HomePage() {
   if (userProfile.role === 'admin' && storeMode === 'poshakhfc') {
     if (MASTER_OFFLINE_PAUSED) return <OfflineMaintenance onExit={() => { switchStoreMode('readymade'); setActiveTab('home') }} onLogout={() => { void logout() }} />
     return (
-      <React.Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sky-400">Loading Master Offline...</div>}>
+      <React.Suspense fallback={<div className="d-mode-enter flex min-h-screen items-center justify-center bg-[#0a0a0a] text-lime-300">Loading Stores…</div>}>
         <OfflineStoreLazy userProfile={userProfile as any} onExit={() => { switchStoreMode('readymade'); setActiveTab('home') }} />
       </React.Suspense>
     )
@@ -541,7 +554,7 @@ export default function HomePage() {
   const modeChips = userProfile.role === 'admin' ? (
     <div className="d-mode-chips" role="group" aria-label="Store mode">
       <button type="button" aria-pressed={storeMode === 'readymade'} onClick={() => switchStoreMode('readymade')}>Readymade</button>
-      <button type="button" aria-pressed={storeMode === 'poshakhfc'} title={MASTER_OFFLINE_PAUSED ? 'Master Offline is temporarily paused' : 'PoshakhFC Offline Store'} onClick={() => switchStoreMode('poshakhfc')}>PoshakhFC</button>
+      <button type="button" aria-pressed={storeMode === 'poshakhfc'} title={MASTER_OFFLINE_PAUSED ? 'Master Offline is temporarily paused' : 'PoshakhFC Offline Store'} onPointerEnter={() => { void import('@/components/OfflineStore') }} onClick={() => switchStoreMode('poshakhfc')}>PoshakhFC</button>
       <button type="button" aria-pressed={storeMode === 'fba'} onClick={() => switchStoreMode('fba')}>FBA</button>
       <a href="/ads" aria-disabled={tailorSavePending} onClick={event => { if (tailorSavePending) event.preventDefault() }}>Ads Command</a>
     </div>
@@ -549,7 +562,7 @@ export default function HomePage() {
 
   return (
     <>
-    <div className="d-shell min-h-screen pb-28" data-store-mode={storeMode} data-tab={activeTab}>
+    <div className="d-shell d-mode-enter min-h-screen pb-28" data-store-mode={storeMode} data-tab={activeTab}>
       {/* Header */}
       <header className="d-topbar">
         <div className="d-topbar-row">
