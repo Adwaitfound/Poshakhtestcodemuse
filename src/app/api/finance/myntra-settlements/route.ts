@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { readSheet } from 'read-excel-file/node'
+import readXlsxFile from 'read-excel-file/node'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/server-auth'
-import { parseDelimitedSettlement, parseMyntraSettlementGrid, summariseMyntraSettlements } from '@/lib/myntra-settlement'
+import { readXlsxGrids } from '@/lib/xlsx-grid'
+import { parseDelimitedSettlement, parseMyntraSettlementGrid, summariseMyntraCAMethod, summariseMyntraSettlements, type MyntraSettlementRow } from '@/lib/myntra-settlement'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   const days = [7, 30, 90, 365].includes(Number(request.nextUrl.searchParams.get('days'))) ? Number(request.nextUrl.searchParams.get('days')) : 90
   const since = new Date(Date.now() - (days - 1) * 86400_000).toISOString().slice(0, 10)
   const { data, error } = await db.from('marketplace_settlements')
-    .select('settlement_date,settlement_id,order_id,style_id,sku,gross_amount,commission,fees,gst,shipping,returns,net_payable,source_file,imported_at')
+    .select('settlement_date,settlement_id,order_id,style_id,sku,gross_amount,commission,fees,gst,shipping,returns,net_payable,source_file,imported_at,raw')
     .eq('channel', 'Myntra').gte('settlement_date', since)
     .order('settlement_date', { ascending: false }).limit(1000)
   if (error && missingTable(error)) {
@@ -44,14 +45,21 @@ export async function GET(request: NextRequest) {
     }, { headers })
   }
   if (error) return NextResponse.json({ error: 'Could not load Myntra settlements' }, { status: 503, headers })
-  const rows = (data || []).map((r: any) => ({
-    settlementDate: r.settlement_date, settlementId: r.settlement_id, orderId: r.order_id,
-    styleId: r.style_id, sku: r.sku, grossAmount: Number(r.gross_amount) || 0,
-    commission: Number(r.commission) || 0, fees: Number(r.fees) || 0, gst: Number(r.gst) || 0,
-    shipping: Number(r.shipping) || 0, returns: Number(r.returns) || 0,
-    netPayable: Number(r.net_payable) || 0, raw: {},
-  }))
-  return NextResponse.json({ ok: true, ready: true, days, summary: summariseMyntraSettlements(rows), rows: rows.slice(0, 50) }, { headers })
+  const rows: MyntraSettlementRow[] = (data || []).map((r: any) => {
+    const ca = (r.raw && typeof r.raw === 'object' && r.raw.__ca) || {}
+    return {
+      settlementDate: r.settlement_date, settlementId: r.settlement_id, orderId: r.order_id,
+      styleId: r.style_id, sku: r.sku, grossAmount: Number(r.gross_amount) || 0,
+      commission: Number(r.commission) || 0, fees: Number(r.fees) || 0, gst: Number(r.gst) || 0,
+      shipping: Number(r.shipping) || 0, returns: Number(r.returns) || 0,
+      netPayable: Number(r.net_payable) || 0,
+      paymentType: ['postpaid', 'prepaid'].includes(ca.paymentType) ? ca.paymentType : 'unknown',
+      expectedAmount: Number(ca.expectedAmount) || 0, settledAmount: Number(ca.settledAmount) || 0,
+      forwardSettlement: Number(ca.forwardSettlement) || 0, reverseSettlement: Number(ca.reverseSettlement) || 0,
+      raw: {},
+    }
+  })
+  return NextResponse.json({ ok: true, ready: true, days, summary: summariseMyntraSettlements(rows), caMethod: summariseMyntraCAMethod(rows), rows: rows.slice(0, 50) }, { headers })
 }
 
 export async function POST(request: NextRequest) {
@@ -68,12 +76,32 @@ export async function POST(request: NextRequest) {
     if (!file.size || file.size > MAX_BYTES) throw new Error('Settlement file must be between 1 byte and 5 MB.')
     if (!['preview', 'import'].includes(mode)) throw new Error('Invalid import action.')
     const buffer = Buffer.from(await file.arrayBuffer())
-    const grid = /\.xlsx$/i.test(file.name) ? await readSheet(buffer) : parseDelimitedSettlement(buffer.toString('utf8'))
-    const parsed = parseMyntraSettlementGrid(grid as unknown[][])
+    let parsed: ReturnType<typeof parseMyntraSettlementGrid>
+    if (/\.xlsx$/i.test(file.name)) {
+      // PnL workbooks keep the detail on SKU_Detail, not the first sheet:
+      // try every sheet and keep the one with the most settlement rows.
+      let sheets: any[]
+      try { sheets = await readXlsxFile(buffer) as any[] }
+      catch { sheets = readXlsxGrids(buffer) } // Myntra PnL zip format read-excel-file rejects
+      let best: ReturnType<typeof parseMyntraSettlementGrid> | null = null
+      let lastError: unknown = null
+      for (const sheet of sheets as any[]) {
+        const grid = Array.isArray(sheet) ? sheet : sheet?.data
+        if (!Array.isArray(grid) || !grid.length) continue
+        try {
+          const attempt = parseMyntraSettlementGrid(grid as unknown[][])
+          if (!best || attempt.rows.length > best.rows.length) best = attempt
+        } catch (e) { lastError = e }
+      }
+      if (!best) throw lastError instanceof Error ? lastError : new Error('Could not find Myntra settlement headers in any sheet of this workbook.')
+      parsed = best
+    } else {
+      parsed = parseMyntraSettlementGrid(parseDelimitedSettlement(buffer.toString('utf8')))
+    }
     const summary = summariseMyntraSettlements(parsed.rows)
     const preview = {
       ok: true, mode, fileName: file.name, headers: parsed.headers, warnings: parsed.warnings,
-      summary, rows: parsed.rows.slice(0, 25),
+      summary, caMethod: summariseMyntraCAMethod(parsed.rows), rows: parsed.rows.slice(0, 25),
     }
     if (mode === 'preview') return NextResponse.json(preview, { headers })
 
@@ -98,8 +126,13 @@ export async function POST(request: NextRequest) {
       fingerprint: createHash('sha256').update(JSON.stringify([
         row.settlementDate, row.settlementId, row.orderId, row.styleId, row.sku,
         row.grossAmount, row.commission, row.fees, row.gst, row.shipping, row.returns, row.netPayable,
+        row.paymentType, row.expectedAmount, row.settledAmount, row.forwardSettlement, row.reverseSettlement,
       ])).digest('hex'),
-      raw: row.raw,
+      raw: { ...row.raw, __ca: {
+        paymentType: row.paymentType, expectedAmount: row.expectedAmount,
+        settledAmount: row.settledAmount, forwardSettlement: row.forwardSettlement,
+        reverseSettlement: row.reverseSettlement,
+      } },
       imported_by: auth.user!.name,
       imported_at: importedAt,
     }))

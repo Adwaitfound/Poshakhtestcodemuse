@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { summariseMyntraCAMethod } from '@/lib/myntra-settlement'
 import { getSessionUser } from '@/lib/server-auth'
 import { indiaDate } from '@/lib/offline-order-dates'
 
@@ -302,7 +303,7 @@ export async function GET(request: NextRequest) {
   let myntraSettlements: any = null
   try {
     const { data, error } = await db.from('marketplace_settlements')
-      .select('gross_amount,commission,fees,gst,shipping,returns,net_payable,order_id')
+      .select('gross_amount,commission,fees,gst,shipping,returns,net_payable,order_id,raw')
       .eq('channel', 'Myntra').gte('settlement_date', fromDate).lte('settlement_date', today).limit(10000)
     if (error) throw error
     const rows = data || []
@@ -312,6 +313,17 @@ export async function GET(request: NextRequest) {
       orders: new Set(rows.map((row: any) => row.order_id).filter(Boolean)).size,
       grossAmount: sum('gross_amount'), commission: sum('commission'), fees: sum('fees'),
       gst: sum('gst'), shipping: sum('shipping'), returns: sum('returns'), netPayable: sum('net_payable'),
+      caMethod: summariseMyntraCAMethod(rows.map((row: any) => {
+        const ca = (row.raw && typeof row.raw === 'object' && row.raw.__ca) || {}
+        return {
+          settlementDate: null, settlementId: null, orderId: row.order_id, styleId: null, sku: null,
+          grossAmount: n(row.gross_amount), commission: n(row.commission), fees: n(row.fees),
+          gst: n(row.gst), shipping: n(row.shipping), returns: n(row.returns), netPayable: n(row.net_payable),
+          paymentType: ['postpaid', 'prepaid'].includes(ca.paymentType) ? ca.paymentType : 'unknown',
+          expectedAmount: n(ca.expectedAmount), settledAmount: n(ca.settledAmount),
+          forwardSettlement: n(ca.forwardSettlement), reverseSettlement: n(ca.reverseSettlement), raw: {},
+        }
+      })),
     }
     if (rows.length) {
       const existing = channels.get('Myntra')
@@ -584,7 +596,7 @@ export async function GET(request: NextRequest) {
     if (c.shipping > 0) leakage.push({ title:`${c.channel} shipping cost`, amount:r2(c.shipping), detail:'Shipping charged to Poshakh in order data', severity:'low' })
     if (c.missingCostOrders > 0) leakage.push({ title:`${c.channel} missing actual cost`, amount:r2(c.predictedCost), detail:`${c.missingCostOrders} orders using predicted cost`, severity:'high' })
   }
-  if (myntraReconciliation.totals.settledMinusBankAugNov > 0) leakage.push({ title:'Myntra settled not in IDFC', amount:myntraReconciliation.totals.settledMinusBankAugNov, detail:'Trace payout bank / hold. Postpaid-only payout to verify with CA method.', severity:'high' })
+  if (myntraReconciliation.totals.settledMinusBankAugNov > 0) leakage.push({ title:'Myntra settled not in IDFC', amount:myntraReconciliation.totals.settledMinusBankAugNov, detail:'Trace payout bank / hold. CA postpaid method is in Money Truth → Myntra; prepaid does not count as payout.', severity:'high' })
   if (inventoryCapital.deadValue > 0) leakage.push({ title:'Dead stock >90 days', amount:inventoryCapital.deadValue, detail:`${inventoryCapital.deadUnits} units locked in old stock`, severity:'medium' })
   leakage.sort((a,b)=>b.amount-a.amount)
 
@@ -623,7 +635,7 @@ export async function GET(request: NextRequest) {
     assumptions: [
       'Contribution = revenue − known product/fulfilment cost − Meta ads allocated to D2C. Predicted contribution also deducts predicted cost at 60–70% margin by product naming where actual cost is missing; verified only at 95% actual cost coverage.',
       'Cost prediction: custom/tailor 70% margin, dresses/kurtis/tops/sarees/sets 65%, fabrics 60%, default 65%. Predicted is an estimate, never shown as actual.',
-      'Myntra payout: CA postpaid method to be applied once meeting method is confirmed; prepaid is not counted as bank payout until reconciled.',
+      'Myntra payout (CA method): order-by-order pending = expected − settled, settled = forward − reverse; Myntra pays postpaid only, so prepaid settled is never counted as bank payout.',
       'Imported Myntra settlements show actual marketplace deductions and net payable. If Myntra orders are already in the app, settlement gross is not added again to revenue.',
       'Settlement ageing is a proxy: COD orders without a remittance date plus marketplace orders without a settlement marker. Match payouts before treating it as receivable.',
       'Cashflow inflow/outflow run-rates are the last 8 weeks of categorised bank revenue and debits, excluding owner capital and internal transfers.',

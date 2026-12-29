@@ -11,6 +11,12 @@ export type MyntraSettlementRow = {
   shipping: number
   returns: number
   netPayable: number
+  // CA method (order-by-order expected vs actually settled)
+  paymentType: 'postpaid' | 'prepaid' | 'unknown'
+  expectedAmount: number
+  settledAmount: number
+  forwardSettlement: number
+  reverseSettlement: number
   raw: Record<string, string>
 }
 
@@ -43,7 +49,7 @@ function findHeader(grid: unknown[][]) {
   grid.slice(0, 30).forEach((row, index) => {
     const cells = row.map(norm)
     const score = cells.reduce((sum, cell) => sum + (
-      /order|settlement|payable|commission|gross|sale|amount|style|sku|fee|gst|shipping|return/.test(cell) ? 1 : 0
+      /order|settlement|payable|commission|gross|sale|amount|style|sku|fee|gst|shipping|return|postpaid|prepaid|projected|settled|expected|forward|reverse|paymenttype/.test(cell) ? 1 : 0
     ), 0)
     if (score > bestScore) { best = index; bestScore = score }
   })
@@ -69,8 +75,13 @@ export function parseMyntraSettlementGrid(grid: unknown[][]): { rows: MyntraSett
     shipping: col(/shipping|logistic|deliverycharge|forwardcharge|reversecharge/),
     returns: col(/returnamount|refund|returncharge|rto/),
     net: col(/netpayable|payableamount|settlementamount|netamount|payoutamount|amountpayable/),
+    paymentType: col(/paymenttype|paymentmode|paytype|collectiontype|^cod$|prepaidpostpaid/),
+    expected: col(/banksettlementprojected|expectedsettlement|expectedamount|projectedsettlement|expectedpayable|totalexpected/),
+    settled: col(/banksettlementsettled|settledamount|actualsettlement|amountsettled|settledpayable/),
+    forward: col(/forwardsettlement|fwdsettlement|forwardamount|forwardpayable/),
+    reverse: col(/reversesettlement|rvsamount|reversesettlementamount|reverseamount|reversepayable/),
   }
-  if (c.net < 0 && c.gross < 0) throw new Error('Settlement file needs a gross/sale amount or net payable column.')
+  if (c.net < 0 && c.gross < 0 && c.expected < 0 && c.settled < 0 && c.forward < 0) throw new Error('Settlement file needs a gross/sale, net payable, or expected/settled settlement column.')
 
   const rows: MyntraSettlementRow[] = []
   for (const cells of grid.slice(headerIndex + 1)) {
@@ -83,22 +94,34 @@ export function parseMyntraSettlementGrid(grid: unknown[][]): { rows: MyntraSett
     const gst = Math.abs(c.gst >= 0 ? settlementNumber(cells[c.gst]) : 0)
     const shipping = Math.abs(c.shipping >= 0 ? settlementNumber(cells[c.shipping]) : 0)
     const returns = Math.abs(c.returns >= 0 ? settlementNumber(cells[c.returns]) : 0)
-    const netPayable = c.net >= 0 ? settlementNumber(cells[c.net]) : grossAmount - commission - fees - gst - shipping - returns
-    if (!grossAmount && !netPayable && !commission && !fees) continue
+    const forwardSettlement = c.forward >= 0 ? settlementNumber(cells[c.forward]) : 0
+    const reverseSettlement = c.reverse >= 0 ? Math.abs(settlementNumber(cells[c.reverse])) : 0
+    const settledAmount = c.settled >= 0 ? settlementNumber(cells[c.settled])
+      : (c.forward >= 0 || c.reverse >= 0) ? forwardSettlement - reverseSettlement : 0
+    const expectedAmount = c.expected >= 0 ? settlementNumber(cells[c.expected]) : 0
+    const payRaw = c.paymentType >= 0 ? text(cells[c.paymentType]).toLowerCase() : ''
+    const paymentType: MyntraSettlementRow['paymentType'] =
+      /post|cod|cash/.test(payRaw) ? 'postpaid' : /pre|online|upi|card/.test(payRaw) ? 'prepaid' : 'unknown'
+    const netPayable = c.net >= 0 ? settlementNumber(cells[c.net])
+      : (c.settled >= 0 || c.forward >= 0 || c.reverse >= 0) ? settledAmount
+      : grossAmount - commission - fees - gst - shipping - returns
+    if (!grossAmount && !netPayable && !commission && !fees && !expectedAmount && !settledAmount) continue
     rows.push({
       settlementDate: c.settlementDate >= 0 ? dateText(cells[c.settlementDate]) : null,
       settlementId: c.settlementId >= 0 ? text(cells[c.settlementId]) || null : null,
       orderId: c.orderId >= 0 ? text(cells[c.orderId]) || null : null,
       styleId: c.styleId >= 0 ? text(cells[c.styleId]) || null : null,
       sku: c.sku >= 0 ? text(cells[c.sku]) || null : null,
-      grossAmount, commission, fees, gst, shipping, returns, netPayable, raw,
+      grossAmount, commission, fees, gst, shipping, returns, netPayable, paymentType, expectedAmount, settledAmount, forwardSettlement, reverseSettlement, raw,
     })
   }
   if (!rows.length) throw new Error('No settlement rows were detected in this file.')
   const warnings: string[] = []
   if (c.orderId < 0) warnings.push('No order ID column detected; rows can be totalled but not matched order-by-order.')
   if (c.settlementDate < 0) warnings.push('No settlement date column detected; import date will be used for ageing.')
-  if (c.net < 0) warnings.push('No net payable column detected; net was calculated from gross minus detected deductions.')
+  if (c.net < 0 && c.settled < 0 && c.forward < 0) warnings.push('No net payable column detected; net was calculated from gross minus detected deductions.')
+  if (c.paymentType < 0) warnings.push('No prepaid/postpaid column detected; CA postpaid-only payout cannot be split for this file — upload the order-flow / settlement file with payment type.')
+  if (c.expected < 0) warnings.push('No expected/projected settlement column detected; pending shortfall cannot be calculated order-by-order for this file.')
   return { rows, headers, warnings }
 }
 
@@ -138,5 +161,86 @@ export function summariseMyntraSettlements(rows: MyntraSettlementRow[]) {
     netPayable,
     firstDate: rows.map(r => r.settlementDate).filter(Boolean).sort()[0] || null,
     lastDate: rows.map(r => r.settlementDate).filter(Boolean).sort().at(-1) || null,
+  }
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+export type MyntraCAOrder = {
+  orderId: string
+  paymentType: 'postpaid' | 'prepaid' | 'unknown'
+  expected: number
+  settled: number
+  forward: number
+  reverse: number
+  pending: number
+  status: 'fully-settled' | 'partly-settled' | 'unsettled' | 'over-settled'
+}
+
+/**
+ * CA method from the 23 Sep 2026 meeting: order-by-order expected vs
+ * actually settled. Settled for an order = forward settlement − reverse
+ * settlement (some orders are only partly settled, so totals are summed
+ * per order, never assumed). Pending = expected − settled (the shortfall).
+ * Myntra pays out postpaid only, so only postpaid settled counts as bank
+ * payout; prepaid is shown separately and never added to payout truth.
+ */
+export function summariseMyntraCAMethod(rows: MyntraSettlementRow[]) {
+  const byOrder = new Map<string, MyntraCAOrder & { rows: number }>()
+  rows.forEach((row, i) => {
+    const key = row.orderId || `row-${i + 1}`
+    const cur = byOrder.get(key) || {
+      orderId: row.orderId || '(no order id)', paymentType: row.paymentType,
+      expected: 0, settled: 0, forward: 0, reverse: 0, pending: 0,
+      status: 'unsettled' as const, rows: 0,
+    }
+    cur.expected += row.expectedAmount || 0
+    cur.settled += row.settledAmount || 0
+    cur.forward += row.forwardSettlement || 0
+    cur.reverse += row.reverseSettlement || 0
+    if (cur.paymentType === 'unknown' && row.paymentType !== 'unknown') cur.paymentType = row.paymentType
+    cur.rows += 1
+    byOrder.set(key, cur)
+  })
+  const orders: MyntraCAOrder[] = Array.from(byOrder.values()).map(o => {
+    const expected = r2(o.expected), settled = r2(o.settled)
+    const pending = r2(expected - settled)
+    const status: MyntraCAOrder['status'] =
+      expected > 0 && pending < -0.5 ? 'over-settled'
+      : expected > 0 && Math.abs(pending) <= 0.5 ? 'fully-settled'
+      : settled > 0.5 ? 'partly-settled' : 'unsettled'
+    return { orderId: o.orderId, paymentType: o.paymentType, expected, settled, forward: r2(o.forward), reverse: r2(o.reverse), pending, status }
+  })
+  const bucket = (type: MyntraCAOrder['paymentType']) => {
+    const list = orders.filter(o => o.paymentType === type)
+    return {
+      orders: list.length,
+      expected: r2(list.reduce((s, o) => s + o.expected, 0)),
+      settled: r2(list.reduce((s, o) => s + o.settled, 0)),
+      pending: r2(list.reduce((s, o) => s + o.pending, 0)),
+      fullySettled: list.filter(o => o.status === 'fully-settled').length,
+      partlySettled: list.filter(o => o.status === 'partly-settled').length,
+      unsettled: list.filter(o => o.status === 'unsettled').length,
+      overSettled: list.filter(o => o.status === 'over-settled').length,
+    }
+  }
+  const postpaid = bucket('postpaid'), prepaid = bucket('prepaid'), unknown = bucket('unknown')
+  const hasExpected = orders.some(o => o.expected !== 0)
+  const hasPaymentType = postpaid.orders + prepaid.orders > 0
+  return {
+    method: 'CA order-by-order: pending = expected − settled; settled = forward − reverse; Myntra pays postpaid only',
+    ready: hasExpected,
+    hasPaymentType,
+    orders: orders.length,
+    postpaid, prepaid, unknown,
+    // Bank payout truth: postpaid settled only. Prepaid never counts.
+    bankPayoutExpected: postpaid.expected,
+    bankPayoutSettled: postpaid.settled,
+    bankPayoutPending: postpaid.pending,
+    totalExpected: r2(postpaid.expected + prepaid.expected + unknown.expected),
+    totalSettled: r2(postpaid.settled + prepaid.settled + unknown.settled),
+    totalPending: r2(postpaid.pending + prepaid.pending + unknown.pending),
+    topPending: orders.filter(o => o.pending > 0.5).sort((a, b) => b.pending - a.pending).slice(0, 15),
+    partlySettledOrders: orders.filter(o => o.status === 'partly-settled').sort((a, b) => b.pending - a.pending).slice(0, 15),
   }
 }

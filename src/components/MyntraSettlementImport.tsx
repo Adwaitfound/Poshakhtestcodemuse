@@ -14,6 +14,64 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
+
+function CAMethodCard({ ca, title }: { ca: AnyRow; title: string }) {
+  if (!ca) return null
+  return (
+    <section className="rounded-3xl border border-lime-800 bg-gray-900 p-4">
+      <h3 className="text-base font-extrabold text-white">{title}</h3>
+      <p className="mt-1 text-sm leading-6 text-gray-400">
+        CA method, order by order: pending = expected − actually settled, and settled = forward − reverse settlement.
+        Myntra pays out <b className="text-gray-200">postpaid only</b>, so only postpaid settled counts as bank payout.
+      </p>
+      {!ca.ready ? (
+        <p className="mt-3 rounded-2xl border border-amber-600 bg-amber-950 p-3 text-sm leading-6 text-amber-100">
+          This file has no expected/projected settlement column, so pending shortfall cannot be calculated yet.
+          Upload the Myntra order-flow / settlement file with expected and settled amounts.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Stat label="postpaid expected" value={inr(ca.bankPayoutExpected)} />
+            <Stat label="postpaid settled (bank payout)" value={inr(ca.bankPayoutSettled)} />
+            <Stat label="postpaid pending shortfall" value={inr(ca.bankPayoutPending)} />
+            <Stat label="orders checked" value={String(ca.orders || 0)} />
+          </div>
+          <p className="mt-3 text-sm leading-6 text-gray-300">
+            Postpaid: {ca.postpaid?.fullySettled || 0} fully settled · {ca.postpaid?.partlySettled || 0} partly settled · {ca.postpaid?.unsettled || 0} unsettled
+            {ca.postpaid?.overSettled ? ` · ${ca.postpaid.overSettled} over-settled` : ''}
+          </p>
+          <p className="mt-1 text-sm leading-6 text-gray-400">
+            Prepaid (not bank payout): expected {inr(ca.prepaid?.expected)} · settled {inr(ca.prepaid?.settled)} · pending {inr(ca.prepaid?.pending)} · {ca.prepaid?.orders || 0} orders
+          </p>
+          {!ca.hasPaymentType && (
+            <p className="mt-2 text-sm leading-6 text-amber-200">
+              No prepaid/postpaid column in this file, so the split above is empty — totals: expected {inr(ca.totalExpected)} · settled {inr(ca.totalSettled)} · pending {inr(ca.totalPending)}.
+            </p>
+          )}
+          {(ca.topPending || []).length > 0 && (
+            <div className="mt-4 space-y-2">
+              <p className="text-sm font-extrabold text-white">Biggest pending shortfalls</p>
+              {(ca.topPending || []).slice(0, 10).map((o: AnyRow, i: number) => (
+                <div key={i} className="min-w-0 rounded-2xl border border-gray-700 bg-gray-950 p-4">
+                  <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:items-baseline min-[420px]:justify-between min-[420px]:gap-3">
+                    <span className="min-w-0 break-all font-bold text-white">{o.orderId}</span>
+                    <span className="shrink-0 font-extrabold tabular-nums text-amber-300">{inr(o.pending)} pending</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-5 text-gray-400">
+                    {o.paymentType} · {String(o.status).replace(/-/g, ' ')} · expected {inr(o.expected)} · settled {inr(o.settled)}
+                    {(o.forward || o.reverse) ? ` · forward ${inr(o.forward)} − reverse ${inr(o.reverse)}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 export default function MyntraSettlementImport({ onImported }: { onImported?: () => void | Promise<void> }) {
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<AnyRow | null>(null)
@@ -59,7 +117,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
       <section className="rounded-3xl border border-gray-700 bg-gray-900 p-4">
         <h3 className="text-base font-extrabold text-white">Myntra settlements</h3>
         <p className="mt-1 text-sm leading-6 text-gray-400">
-          Download the settlement / payment report from Myntra Partner Portal, then upload it here.
+          Download the settlement / order-flow report from Myntra Partner Portal (desktop view), then upload it here. PnL workbooks also work — the detail sheet is read automatically.
           CSV or Excel works. Preview first — nothing is saved until you confirm import.
         </p>
         {saved && !saved.ready && (
@@ -73,6 +131,9 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
             <Stat label="gross" value={inr(saved.summary.grossAmount)} />
             <Stat label="net payable" value={inr(saved.summary.netPayable)} />
           </div>
+        )}
+        {saved?.ready && saved.caMethod?.ready && (
+          <div className="mt-4"><CAMethodCard ca={saved.caMethod} title="CA postpaid truth · saved rows (90 days)" /></div>
         )}
         <label className="mt-4 block text-sm font-bold text-gray-200">
           Settlement file
@@ -108,7 +169,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
             <p key={w} className="mt-2 text-sm leading-6 text-amber-200">• {w}</p>
           ))}
           <div className="mt-4 space-y-2">
-            {(preview.rows || []).slice(0, 10).map((r: AnyRow, i: number) => (
+            {(preview.rows || []).slice(0, 5).map((r: AnyRow, i: number) => (
               <div key={i} className="min-w-0 rounded-2xl border border-gray-700 bg-gray-950 p-4">
                 <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:items-baseline min-[420px]:justify-between min-[420px]:gap-3">
                   <span className="min-w-0 break-all font-bold text-white">{r.orderId || r.settlementId || 'Settlement row'}</span>
@@ -121,6 +182,7 @@ export default function MyntraSettlementImport({ onImported }: { onImported?: ()
               </div>
             ))}
           </div>
+          {preview.caMethod && <div className="mt-4"><CAMethodCard ca={preview.caMethod} title="CA postpaid truth · this file" /></div>}
           <button type="button" disabled={busy} onClick={() => void submit('import')}
             className="mt-4 min-h-14 w-full rounded-2xl bg-lime-400 px-4 py-3 text-base font-extrabold text-black touch-manipulation active:scale-[0.98] disabled:opacity-40">
             {busy ? 'Importing…' : `Import ${summary.rows} settlement rows`}

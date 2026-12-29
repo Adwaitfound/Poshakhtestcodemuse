@@ -79,12 +79,19 @@ function Row({ label, value, tone = 'text-white' }: { label: string; value: stri
   )
 }
 
-function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+function Section({ title, sub, children, defaultOpen = false }: { title: string; sub?: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
   return (
-    <section className="min-w-0 rounded-3xl border border-gray-700 bg-gray-900 p-4 sm:p-5">
-      <h3 className="text-lg font-extrabold text-white">{title}</h3>
-      {sub && <p className="mt-0.5 text-xs text-gray-400">{sub}</p>}
-      <div className="mt-3 space-y-2">{children}</div>
+    <section className="min-w-0 overflow-hidden rounded-3xl border border-gray-700 bg-gray-900">
+      <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
+        className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left touch-manipulation active:bg-gray-800 sm:px-5">
+        <span className="min-w-0">
+          <span className="block text-base font-extrabold text-white">{title}</span>
+          {sub && <span className="mt-0.5 block text-xs leading-4 text-gray-400">{sub}</span>}
+        </span>
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-600 text-xl font-extrabold text-lime-300">{open ? '−' : '+'}</span>
+      </button>
+      {open && <div className="space-y-2 px-4 pb-4 sm:px-5 sm:pb-5">{children}</div>}
     </section>
   )
 }
@@ -132,7 +139,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
     <div className="money-truth-mobile mx-auto w-full min-w-0 max-w-full space-y-4 overflow-x-clip pb-[calc(6rem+env(safe-area-inset-bottom))] sm:max-w-3xl">
       <div>
         <h2 className="text-2xl font-extrabold text-white">Money Truth</h2>
-        <p className="mt-1 text-sm text-gray-400">All finance in one place: profit, bank statements, Myntra settlements and insights.</p>
+        <p className="mt-1 text-sm text-gray-400">Profit first. Tap a section to open it.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4" role="tablist" aria-label="Money Truth sections">
@@ -197,12 +204,11 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
       {data && !loading && (
         <>
           {/* Division picker */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Division">
             {DIVISIONS.map(d => (
               <button key={d.id} type="button" onClick={() => setDivision(d.id)}
-                className={`min-h-16 rounded-2xl px-3 py-3 text-left touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300 active:scale-[0.98] ${division === d.id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
-                <span className="block text-base font-extrabold leading-tight">{d.label}</span>
-                <span className={`mt-1 block text-xs leading-tight ${division === d.id ? 'text-black/70' : 'text-gray-400'}`}>{d.hint}</span>
+                className={`min-h-12 shrink-0 rounded-full px-4 py-2.5 text-sm font-extrabold touch-manipulation active:scale-[0.98] ${division === d.id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+                {d.label}
               </button>
             ))}
           </div>
@@ -219,22 +225,25 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
             <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{selectedLabel} · last {days} days</p>
             <p className="mt-2 break-words text-[clamp(2rem,11vw,2.75rem)] font-extrabold leading-none tabular-nums text-white">{inr(selected.revenue)}</p>
             <p className="text-sm text-gray-400">revenue · {selected.orders} orders · avg bill {inr(selected.avgBill)}</p>
-            <div className="mt-4 divide-y divide-gray-800 border-t border-gray-800">
-              <Row label="Known cost" value={inr(selected.knownCost)} />
-              {selected.predictedCost > 0 && <Row label="Predicted cost (60–70% margin)" value={inr(selected.predictedCost)} tone="text-amber-300" />}
-              {selected.adsAllocated > 0 && <Row label="Ad spend" value={inr(selected.adsAllocated)} />}
-              <Row label="Contribution" value={inr(selected.contribution)}
-                tone={selected.contribution >= 0 ? 'text-lime-300' : 'text-red-300'} />
-              <Row label="Predicted contribution" value={inr(selected.predictedContribution)} tone={selected.predictedContribution >= 0 ? 'text-lime-300' : 'text-red-300'} />
-              <Row label="Margin" value={pct(selected.marginPct)}
-                tone={selected.marginPct >= 0 ? 'text-lime-300' : 'text-red-300'} />
-              <Row label="Cost known for" value={`${pct(selected.costCoveragePct)} of orders`}
-                tone={selected.verified ? 'text-lime-300' : 'text-amber-300'} />
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-gray-950 p-3">
+                <p className={`break-words text-xl font-extrabold tabular-nums ${selected.predictedContribution >= 0 ? 'text-lime-300' : 'text-red-300'}`}>{inr(selected.predictedContribution)}</p>
+                <p className="mt-0.5 text-xs text-gray-400">predicted profit{selected.adsAllocated > 0 ? ' after ads' : ''}</p>
+              </div>
+              <div className="rounded-2xl bg-gray-950 p-3">
+                <p className={`break-words text-xl font-extrabold tabular-nums ${selected.verified ? 'text-lime-300' : 'text-amber-300'}`}>{pct(selected.costCoveragePct)}</p>
+                <p className="mt-0.5 text-xs text-gray-400">orders with known cost</p>
+              </div>
             </div>
+            <p className="mt-3 text-xs leading-5 text-gray-500">
+              Known cost {inr(selected.knownCost)}
+              {selected.predictedCost > 0 ? ` · predicted cost ${inr(selected.predictedCost)} (60–70% margin)` : ''}
+              {selected.adsAllocated > 0 ? ` · ads ${inr(selected.adsAllocated)}` : ''}
+            </p>
           </section>
 
           {/* All divisions at a glance */}
-          <Section title="Divisions" sub="Tap any card to see it in detail above.">
+          <Section title="All divisions" sub="FC, Baner, Online and combinations">
             {divisionCards.map(d => (
               <button key={d.id} type="button" onClick={() => setDivision(d.id)}
                 className={`min-h-20 w-full min-w-0 rounded-2xl border p-4 text-left touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300 active:scale-[0.99] ${division === d.id ? 'border-lime-400 bg-gray-800' : 'border-gray-700 bg-gray-950'}`}>
@@ -282,13 +291,23 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
             )}
           </Section>
 
-          <Section title="Myntra settlements" sub="Actual marketplace deductions and net payable from imported settlement files.">
+          <Section defaultOpen title="Myntra settlements" sub="CA postpaid truth + bank gap">
             {data.myntraSettlements?.rows > 0 ? (
               <>
                 <Row label="Settlement rows" value={String(data.myntraSettlements.rows)} />
                 <Row label="Gross" value={inr(data.myntraSettlements.grossAmount)} />
                 <Row label="Commission + fees + GST" value={inr((data.myntraSettlements.commission || 0) + (data.myntraSettlements.fees || 0) + (data.myntraSettlements.gst || 0))} />
                 <Row label="Net payable" value={inr(data.myntraSettlements.netPayable)} tone="text-lime-300" />
+                {data.myntraSettlements.caMethod?.ready && (
+                  <>
+                    <Row label="CA postpaid expected" value={inr(data.myntraSettlements.caMethod.bankPayoutExpected)} />
+                    <Row label="CA postpaid settled (bank payout)" value={inr(data.myntraSettlements.caMethod.bankPayoutSettled)} tone="text-lime-300" />
+                    <Row label="CA postpaid pending shortfall" value={inr(data.myntraSettlements.caMethod.bankPayoutPending)} tone="text-amber-300" />
+                    <p className="mt-1 text-xs leading-5 text-gray-400">
+                      Order-by-order CA method. Prepaid settled {inr(data.myntraSettlements.caMethod.prepaid?.settled)} is not counted as bank payout.
+                    </p>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -421,7 +440,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           </Section>
 
 
-          <Section title="Leakage alerts" sub="Biggest money leaks first.">
+          <Section defaultOpen title="Leakage alerts" sub="Biggest money leaks first.">
             {(data.leakage || []).slice(0,10).map((r: AnyRow, i:number)=>(
               <div key={i} className="rounded-2xl border border-gray-700 bg-gray-950 p-4">
                 <div className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:justify-between">
