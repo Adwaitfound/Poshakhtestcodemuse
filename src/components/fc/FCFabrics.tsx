@@ -984,15 +984,18 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                                 </div>
                                 <button
                                     onClick={() => { setViewFab(null); setAdjustAmt(''); setZoomImage(null) }}
-                                    className="w-8 h-8 bg-emerald-900/50 rounded-xl text-lime-200 text-xl flex items-center justify-center hover:bg-emerald-800/50 flex-shrink-0"
+                                    className="px-product-close px-product-close-inline" aria-label="Close product" title="Close"
                                 >×</button>
                             </div>
 
                             {/* Fabric image */}
                             {fab.imageUrl && !missingImages.has(fab.id) && (
-                                <button type="button" aria-label="Open larger image" onClick={() => setZoomImage(fab.imageUrl)} className="block w-full h-40 rounded-2xl overflow-hidden cursor-zoom-in">
-                                    <img src={fab.imageUrl} className="w-full h-full object-cover" alt={fab.name} onError={() => imageMissing(fab.id)} />
-                                </button>
+                                <div className="px-product-image-wrap">
+                                    <button type="button" aria-label="Open larger image" onClick={() => setZoomImage(fab.imageUrl)} className="block w-full h-40 rounded-2xl overflow-hidden cursor-zoom-in">
+                                        <img src={fab.imageUrl} className="w-full h-full object-cover" alt={fab.name} onError={() => imageMissing(fab.id)} />
+                                    </button>
+                                    <button type="button" aria-label="Close product" title="Close" onClick={() => { setViewFab(null); setAdjustAmt(''); setZoomImage(null) }} className="px-product-close">×</button>
+                                </div>
                             )}
                             {zoomImage && (
                                 <div role="dialog" aria-modal="true" aria-label="Product image" onClick={() => setZoomImage(null)} className="fixed inset-0 z-[100] flex cursor-zoom-out items-center justify-center bg-black/95 p-2">
@@ -1420,7 +1423,7 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                                         </div>
                                         <button
                                             onClick={() => { setSellFab(null); setSellError('') }}
-                                            className="w-8 h-8 bg-emerald-900/50 rounded-xl text-lime-200 text-xl flex items-center justify-center hover:bg-emerald-800/50 flex-shrink-0"
+                                            className="px-product-close px-product-close-inline" aria-label="Close product" title="Close"
                                         >×</button>
                                     </div>
 

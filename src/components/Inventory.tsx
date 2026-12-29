@@ -693,17 +693,18 @@ function InventoryDetailModal({ item, soldCounts, allOrders = [], vendors = [], 
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
             <div className="absolute inset-0 bg-black/70" onClick={() => { if (!stockBusy && !isSaving) onClose() }} />
             <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-gray-900 rounded-t-3xl sm:rounded-3xl shadow-2xl">
-                <div className="relative">
+                <div className="px-product-hero relative">
                     {itemImgUrl ? (
                         <div onClick={() => onViewImage(itemImgUrl)} className="cursor-pointer">
-                            <img loading="lazy" src={imgUrl(item.image_url || item.imageUrl)} alt={item.name} className="w-full h-64 object-cover rounded-t-3xl" />
+                            <img loading="lazy" src={imgUrl(item.image_url || item.imageUrl)} alt={item.name} className="w-full h-64 object-cover rounded-t-3xl" onError={event => { event.currentTarget.style.display = 'none' }} />
+                            <span className="px-product-hero-fallback" aria-hidden="true">{isFabric ? '🧵' : '👗'}</span>
                         </div>
                     ) : (
                         <div className="w-full h-32 bg-gradient-to-br from-emerald-pine to-gray-900 rounded-t-3xl flex items-center justify-center">
                             <span className="text-6xl">{isFabric ? '🧵' : '👗'}</span>
                         </div>
                     )}
-                    <button aria-label="Close item details" disabled={stockBusy || isSaving} onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition disabled:opacity-50"><X className="w-5 h-5" /></button>
+                    <button type="button" aria-label="Close item details" title="Close" disabled={stockBusy || isSaving} onClick={onClose} className="px-product-close"><X className="w-6 h-6" /></button>
                 </div>
                 <div className="p-6 space-y-4">
                     <div>

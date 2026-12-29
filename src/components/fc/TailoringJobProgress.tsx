@@ -70,8 +70,8 @@ export default function TailoringJobProgress({ order, job, disabled = false, dis
     <p className="text-xs text-emerald-200">Tailor: {job.tailorName || 'Not assigned'} · Due {job.dueDate || 'not set'}</p>
     {error && <p role="alert" className="rounded-lg bg-red-950 p-2 text-sm text-red-200">{error}</p>}
     {disabled && disabledReason && stage !== 'Delivered' && <p className="rounded-lg bg-amber-950 p-2 text-xs text-amber-200">{disabledReason}</p>}
-    {canRescheduleDueDate && stage !== 'Delivered' && <fieldset disabled={disabled || busy || order.status === 'Cancelled'} className="flex flex-wrap items-end gap-2 rounded-lg border border-sky-800 p-3">
-      <label className="min-w-48 flex-1 text-xs">Promised delivery date<input aria-label={`New delivery date ${job.id}`} className={field} type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} /></label>
+    {canRescheduleDueDate && stage !== 'Delivered' && <fieldset disabled={disabled || busy || order.status === 'Cancelled'} className="px-delivery-date flex flex-wrap items-end gap-2 rounded-lg border border-sky-800 p-3">
+      <label className="min-w-0 flex-1 text-xs">Promised delivery date<input aria-label={`New delivery date ${job.id}`} className={field} type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} /></label>
       <button type="button" className={`${button} bg-sky-950`} disabled={!dueDate || dueDate === job.dueDate} onClick={() => void act('reschedule_due_date')}>{busy ? 'Saving…' : 'Save delivery date'}</button>
     </fieldset>}
     <fieldset disabled={disabled || busy || order.status === 'Cancelled' || stage === 'Delivered'} className="space-y-3">

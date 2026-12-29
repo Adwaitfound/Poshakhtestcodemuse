@@ -3133,3 +3133,52 @@ button:hover:not(:disabled){scale:none !important;transform:none}
 .d-offline button[class*="bg-purple-700"]{background:#1d1d1d !important;color:#fff !important;border:1px solid rgba(255,255,255,.28) !important}
 .d-offline button[class*="bg-emerald-600"]{background:#14532d !important;color:#fff !important}
 .d-offline button[class*="bg-lime-400"]{background:#cef17b !important;color:#102b0d !important}
+
+/* ===== Screenshot batch 30 Dec #2: product close + self-explanatory =====
+   No visible cross on product image (global flips made it white-on-white
+   over a blank/broken image), Tailor Floor headings dark-on-black,
+   delivery-date input overflowing its card, Next button dark-on-dark /
+   white-on-lime, nested checkout cards clipping Edit, step-pill shadows
+   clipped, batch-scan sheet under checkout lime footer. */
+/* Product image close: always a visible black circle with white cross */
+.px-product-hero{position:relative;background:#111;min-height:128px;border-radius:24px 24px 0 0;overflow:hidden}
+.px-product-hero img{position:relative;z-index:1;background:#111}
+.px-product-hero-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:56px;background:linear-gradient(135deg,#173d12,#0a0a0a)}
+.px-product-image-wrap{position:relative}
+.px-product-close{position:absolute !important;top:12px;right:12px;z-index:30;width:44px;height:44px;min-width:44px;border-radius:999px !important;background:rgba(0,0,0,.78) !important;color:#fff !important;border:1px solid rgba(255,255,255,.45) !important;display:flex !important;align-items:center;justify-content:center;font-size:26px;line-height:1;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer;padding:0 !important}
+.px-product-close :is(svg,span){color:#fff !important}
+.px-product-close-inline{position:static !important;flex:0 0 auto;background:#111 !important}
+/* Tailor Floor: headings/labels on black canvas stay white */
+.d-main[data-tab="tailor_floor"] :is(h1,h2,h3){color:#fff !important}
+.d-main[data-tab="tailor_floor"] nav[aria-label="Tailor Floor"]{background:#111 !important;border-radius:20px;border:1px solid rgba(255,255,255,.12) !important}
+.d-main[data-tab="tailor_floor"] nav[aria-label="Tailor Floor"] button{color:rgba(255,255,255,.62) !important}
+.d-main[data-tab="tailor_floor"] nav[aria-label="Tailor Floor"] button[class*="text-[#cdfc4c]"]{color:#cef17b !important}
+/* Tailoring progress card inside white order sheet: readable, no overflow */
+.order-detail-reference section[aria-label^="Tailoring progress"]{background:#f4f4ef !important;border:1px solid rgba(16,23,19,.12) !important;border-radius:20px !important;color:#111 !important;max-width:100%;overflow:hidden}
+.order-detail-reference section[aria-label^="Tailoring progress"] :is(h4,p,label,span,summary,li){color:#24332a !important}
+.order-detail-reference section[aria-label^="Tailoring progress"] h4{color:#14532d !important}
+.order-detail-reference .px-delivery-date{max-width:100%;box-sizing:border-box;border-color:rgba(16,23,19,.16) !important;background:#fff}
+.order-detail-reference .px-delivery-date label{min-width:0 !important;flex:1 1 160px}
+.order-detail-reference .px-delivery-date input[type="date"]{width:100%;max-width:100%;box-sizing:border-box;background:#f2f5ef !important;color:#111 !important}
+.order-detail-reference .px-delivery-date button{background:#173d12 !important;color:#fff !important;border-color:#173d12 !important;flex:0 1 auto}
+.order-detail-reference .px-delivery-date button:disabled{background:#dfe8dc !important;color:#5b6b60 !important;border-color:#dfe8dc !important;opacity:1}
+/* Checkout/order footer primary: lime with dark text, always readable */
+.d-checkout-sheet footer .checkout-primary-action,.order-detail-reference footer button:last-child,.checkout-reference footer .checkout-primary-action{background:#cef17b !important;color:#102b0d !important;border-color:#cef17b !important}
+.d-checkout-sheet footer .checkout-primary-action :is(span,strong),.order-detail-reference footer button:last-child :is(span,strong){color:#102b0d !important}
+.d-checkout-sheet footer .checkout-primary-action:disabled,.order-detail-reference footer button:last-child:disabled{opacity:.75}
+/* Step pills: no clipped shadows/checkmarks under pills */
+.d-checkout-sheet :is(.product-flow-nav,.tailoring-flow-nav){overflow:visible;padding-bottom:2px}
+.d-checkout-sheet :is(.product-flow-nav,.tailoring-flow-nav) button{box-shadow:none !important;overflow:hidden;text-overflow:ellipsis}
+.d-checkout-sheet :is(.product-flow-nav,.tailoring-flow-nav) button::before,.d-checkout-sheet :is(.product-flow-nav,.tailoring-flow-nav) button::after{display:none !important;content:none !important}
+/* Nested checkout cards: one clean card, Edit never clipped */
+.d-checkout-sheet .checkout-content>section{border:0 !important;box-shadow:none !important;background:transparent !important;padding:0 !important}
+.d-checkout-sheet .checkout-card{border:1px solid rgba(16,23,19,.1) !important;box-shadow:none !important;border-radius:24px !important;max-width:100%;overflow:hidden}
+.d-checkout-sheet .checkout-card .checkout-card{border:0 !important;border-radius:0 !important}
+.d-checkout-sheet .checkout-review-card :is(button){flex:0 0 auto}
+.d-checkout-sheet .checkout-content :is(div,section,article){min-width:0}
+/* Batch scan: full white sheet above checkout, readable disabled state */
+.px-batch-scan{z-index:95 !important;background:#fff !important;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.px-batch-scan button:disabled{background:#eef3ea !important;color:#43534a !important;opacity:1 !important}
+.px-batch-scan input{background:#f2f5ef !important;color:#111 !important;border:1px solid rgba(16,23,19,.16) !important}
+/* Production/Myntra cards: content clears floating nav + Scan FAB */
+.d-main[data-tab="tailor_floor"]{padding-bottom:170px !important}

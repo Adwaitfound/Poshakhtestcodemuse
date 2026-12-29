@@ -44,7 +44,7 @@ export default function CheckoutBatchScanner({ onScan, onClose }: {
     setEntries(previous => [...previous, { code, status: 'queued' }])
     void drain()
   }
-  return <div role="dialog" aria-modal="true" aria-label="Batch scan billing stock" className="px-batch-scan fixed inset-0 z-[80] overflow-y-auto bg-gray-950 p-4 text-white">
+  return <div role="dialog" aria-modal="true" aria-label="Batch scan billing stock" className="px-batch-scan fixed inset-0 z-[95] overflow-y-auto bg-gray-950 p-4 text-white">
     <div className="mx-auto max-w-2xl space-y-4">
       <header className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-bold">Batch scan stock into this bill</h3><p className="text-sm text-emerald-200">Keep scanning. Labels are checked in order; duplicate reads are ignored.</p></div><button type="button" disabled={pending} onClick={onClose} className="min-h-11 rounded-lg border border-emerald-700 px-3 disabled:opacity-40">Done scanning</button></header>
       <ScanCapture camera={false} onScanned={enqueue} />
