@@ -30,27 +30,34 @@ export async function GET(request: NextRequest) {
   const headers = { 'Cache-Control': 'private, no-store' }
   if (linkedTo !== null) {
     if (!validId(linkedTo) || orderId !== null || storeId !== null) return NextResponse.json({ error: 'Choose one valid order ID' }, { status: 400 })
-    // Bills linked to this one for a combined receipt: the product bill a tailoring
-    // bill uses material from, or the tailoring bills that use this product bill.
+    // Bills linked to this one for a consolidated receipt: material source links,
+    // the shared purchaseId (product bill + its separate tailoring bill), and the
+    // shared customer-app order reference.
     const { data: base, error: baseError } = await admin.from('offline_orders').select('id,data,created_at').eq('id', linkedTo).maybeSingle()
     if (baseError) return NextResponse.json({ error: 'Could not load linked bills' }, { status: 503, headers })
     if (!base) return NextResponse.json({ error: 'Order not found' }, { status: 404, headers })
     const order = normalizeTailoringOrder(base)
     if (!canUseTeamStore(live.session, order.storeId)) return NextResponse.json({ error: 'This bill belongs to another store' }, { status: 403, headers })
-    const sourceIds = [order.relatedProductOrderId, ...order.garments.flatMap((job: any) => [job.sourceOrderId, ...(job.materials || []).map((material: any) => material.sourceOrderId)])]
+    const sourceIds = [order.relatedProductOrderId, order.purchaseId,
+      ...order.garments.flatMap((job: any) => [job.sourceOrderId, ...(job.materials || []).map((material: any) => material.sourceOrderId)])]
       .filter((id): id is string => typeof id === 'string' && validId(id) && id !== linkedTo)
-    const [sources, byRelated, byGarment] = await Promise.all([
-      sourceIds.length ? admin.from('offline_orders').select('id,data,created_at').in('id', Array.from(new Set(sourceIds))) : Promise.resolve({ data: [], error: null }),
+    const purchaseIds = Array.from(new Set([linkedTo, order.purchaseId].filter((id): id is string => typeof id === 'string' && validId(id))))
+    const empty = Promise.resolve({ data: [], error: null })
+    const [sources, byRelated, byGarment, byPurchase, byAppRef] = await Promise.all([
+      sourceIds.length ? admin.from('offline_orders').select('id,data,created_at').in('id', Array.from(new Set(sourceIds))) : empty,
       admin.from('offline_orders').select('id,data,created_at').eq('data->>relatedProductOrderId', linkedTo),
       admin.from('offline_orders').select('id,data,created_at').contains('data', { garments: [{ sourceOrderId: linkedTo }] }),
+      admin.from('offline_orders').select('id,data,created_at').in('data->>purchaseId', purchaseIds),
+      typeof order.appOrderRef === 'string' && validId(order.appOrderRef)
+        ? admin.from('offline_orders').select('id,data,created_at').eq('data->>appOrderRef', order.appOrderRef) : empty,
     ])
-    const failed = [sources, byRelated, byGarment].find(result => result.error)
+    const failed = [sources, byRelated, byGarment, byPurchase, byAppRef].find(result => result.error)
     if (failed) return NextResponse.json({ error: 'Could not load linked bills' }, { status: 503, headers })
     const seen = new Set([linkedTo])
-    const linked = [...(sources.data || []), ...(byRelated.data || []), ...(byGarment.data || [])]
+    const linked = [...(sources.data || []), ...(byRelated.data || []), ...(byGarment.data || []), ...(byPurchase.data || []), ...(byAppRef.data || [])]
       .filter(row => !seen.has(row.id) && seen.add(row.id))
       .map(row => normalizeTailoringOrder(row))
-      .filter(other => other.status !== 'Cancelled' && other.storeId === order.storeId
+      .filter(other => other.status !== 'Cancelled' && other.appIntakeKind !== 'quote' && other.storeId === order.storeId
         && (!order.customerId || !other.customerId || other.customerId === order.customerId))
     return NextResponse.json(protectOfflineCosts({ orders: linked }, live.session), { headers })
   }

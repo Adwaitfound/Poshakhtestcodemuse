@@ -12,7 +12,7 @@ function load(path, overrides = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
   }).outputText
   const module = { exports: {} }
-  new Function('require', 'module', 'exports', compiled)(name => overrides[name] || (name === '@/lib/drawing-copy-print' ? load('src/lib/drawing-copy-print.ts') : require(name)), module, module.exports)
+  new Function('require', 'module', 'exports', compiled)(name => overrides[name] || (name === '@/lib/drawing-copy-print' ? load('src/lib/drawing-copy-print.ts', { './tailor-slip': { tailorSlipQrSvg: () => '' } }) : name === '@/lib/tailor-slip' ? { tailorSlipCode: () => 'TEST' } : require(name)), module, module.exports)
   return module.exports
 }
 const currency = load('src/lib/order-currency.ts')
@@ -402,4 +402,18 @@ test('combineBills merges a product bill with its linked tailoring bill into one
   assert.equal(bill.paymentMode, 'UPI, Cash')
   assert.equal(bill.relatedProductOrderNumber, undefined)
   assert.match(labels.billWhatsAppMessage(bill), /Combined product \+ tailoring bill/)
+})
+
+test('consolidated receipt shows tailoring charges stored on garments, once', () => {
+  const product = { id: 'p1', billKind: 'product', purchaseId: 'p1', orderNumber: 'FC-1', customerName: 'Asha',
+    items: [{ itemName: 'Silk', qty: 2, price: 500 }], totalBill: 1000, advancePaid: 1000, status: 'Paid' }
+  // Separate tailoring bill as saved: no stock items, charges live on garments.
+  const tailoring = { id: 't1', billKind: 'tailoring', purchaseId: 'p1', orderNumber: 'FC-2', customerName: 'Asha',
+    items: [], garments: [{ type: 'Blouse', quantity: 1, serviceCharge: 800, addonCharges: 100, addons: ['Lining'] }],
+    totalBill: 900, advancePaid: 400, status: 'Pending' }
+  const bill = labels.combineBills([labels.orderReceipt(product), labels.orderReceipt(tailoring), labels.orderReceipt(tailoring)])
+  assert.equal(bill.orderNumber, 'FC-1 + FC-2')
+  assert.deepEqual([bill.totalBill, bill.advancePaid, bill.balanceDue], [1900, 1400, 500])
+  assert.deepEqual(bill.items.map(item => item.itemName), ['Silk', 'Blouse', 'Blouse add-ons: Lining'])
+  assert.equal(bill.items[1].group, 'Tailoring · FC-2')
 })

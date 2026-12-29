@@ -114,7 +114,14 @@ export interface OfflineBill {
 
 /** Merges a product bill and its linked tailoring bills into one customer receipt. */
 export function combineBills(bills: OfflineBill[]): OfflineBill {
-  const live = bills.filter(bill => bill.status !== 'Cancelled')
+  const seen = new Set<string>()
+  const live = bills.filter(bill => {
+    if (bill.status === 'Cancelled') return false
+    const key = bill.id || bill.orderNumber
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   if (live.length < 2) return bills[0]
   if (live.some(bill => ukRate(bill))) throw new Error('UK bills cannot be combined.')
   const ordered = [...live].sort((a, b) => (a.billKind === 'product' ? 0 : 1) - (b.billKind === 'product' ? 0 : 1)

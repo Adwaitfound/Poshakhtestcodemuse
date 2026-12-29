@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { billItemLabel, billWhatsAppMessage, combineBills, billWhatsAppRecipient, type OfflineBill } from '@/lib/offline-bill'
+import { billItemLabel, billWhatsAppMessage, combineBills, billWhatsAppRecipient, orderReceipt, type OfflineBill } from '@/lib/offline-bill'
 import { createOfflineBillJpeg, createOfflineBillPdf, printOfflineBill, saveOfflineBillImage, saveOfflineBillJpeg, saveOfflineBillPdf } from '@/lib/offline-bill-output'
 import { DrawingDialog, type DrawingCopy } from './MeasurementDrawing'
 import { orderTakenBy, tailoringFabricLabel } from '@/lib/drawing-copy-print'
@@ -12,15 +12,30 @@ import { billMoney, ukRate } from '@/lib/order-currency'
 export default function ReadymadeBill({ order: savedBill, onClose }: { order: OfflineBill; onClose: () => void }) {
   const [linkedBills, setLinkedBills] = useState<OfflineBill[]>([])
   const [combined, setCombined] = useState(false)
+  const [linkedState, setLinkedState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [linkedRetry, setLinkedRetry] = useState(0)
   useEffect(() => {
-    if (!savedBill.id || !savedBill.billKind || savedBill.status === 'Cancelled') return
+    if (!savedBill.id || savedBill.status === 'Cancelled') return
     let active = true
+    setLinkedState('loading')
     fetch(`/api/fc/tailoring?linkedTo=${encodeURIComponent(savedBill.id)}`, { cache: 'no-store' })
-      .then(response => response.ok ? response.json() : { orders: [] })
-      .then(data => { if (active) setLinkedBills(Array.isArray(data.orders) ? data.orders : []) })
-      .catch(() => {})
+      .then(async response => {
+        if (!response.ok) throw new Error('linked bills unavailable')
+        return response.json()
+      })
+      .then(data => {
+        if (!active) return
+        const orders = Array.isArray(data.orders) ? data.orders : []
+        // Tailoring bills store charges on garments, not receipt items: convert
+        // them to service lines so the consolidated bill shows every charge.
+        setLinkedBills(orders.map((bill: OfflineBill) =>
+          bill.items?.some(item => item.lineType) ? bill : orderReceipt(bill)))
+        if (orders.length) setCombined(true)
+        setLinkedState('done')
+      })
+      .catch(() => { if (active) setLinkedState('error') })
     return () => { active = false }
-  }, [savedBill.id, savedBill.billKind, savedBill.status])
+  }, [savedBill.id, savedBill.status, linkedRetry])
   const combinedBill = useMemo(() => {
     if (!linkedBills.length) return null
     try { return combineBills([savedBill, ...linkedBills]) } catch { return null }
@@ -184,10 +199,14 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         <label style={{ color: '#faf7ef', fontSize: 13 }}>Attachment <select aria-label="Bill attachment format" value={shareFormat} disabled={output !== null} onChange={event => { setShareFormat(event.target.value === 'PDF' ? 'PDF' : 'JPEG'); setOutputMessage(''); setOutputError('') }} style={{ minHeight: 44, background: '#0a241b', color: '#faf7ef', border: '1px solid #719083', borderRadius: 8, padding: 8 }}><option>JPEG</option><option>PDF</option></select></label>
         <button type="button" disabled={output !== null} onClick={() => void shareBill()}>{output === 'share' ? 'Preparing / sharing…' : shareFile?.signature === signature && shareFile.format === shareFormat ? `Share bill ${shareFormat}` : 'Prepare bill to share'}</button>
         <button type="button" disabled={output !== null} onClick={onClose}>Close bill</button>
-        {combinedBill && <label style={{ width: '100%', color: '#faf7ef', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
-          <input type="checkbox" checked={combined} disabled={output !== null} onChange={event => { setCombined(event.target.checked); setShareFile(null); setOutputMessage(''); setOutputError('') }} style={{ width: 22, height: 22 }} />
-          Combined bill (products + tailoring) · includes {linkedBills.map(bill => bill.orderNumber).join(', ')}
-        </label>}
+        {combinedBill ? <label style={{ width: '100%', color: '#163d2d', background: combined ? '#d5e7a0' : '#faf7ef', fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '10px 14px', borderRadius: 10, cursor: 'pointer' }}>
+          <input type="checkbox" checked={combined} disabled={output !== null} onChange={event => { setCombined(event.target.checked); setShareFile(null); setOutputMessage(''); setOutputError('') }} style={{ width: 24, height: 24, flexShrink: 0 }} />
+          <span>Consolidated bill (products + tailoring)<br /><span style={{ fontSize: 13, fontWeight: 400 }}>Includes {savedBill.orderNumber} + {linkedBills.map(bill => bill.orderNumber).join(', ')} · untick for this bill only</span></span>
+        </label> : savedBill.id && savedBill.status !== 'Cancelled' && <p className="offline-bill-output-message" role="status">
+          {linkedState === 'loading' ? 'Checking for linked product / tailoring bills to consolidate…'
+            : linkedState === 'error' ? <>Could not check for linked bills. <button type="button" onClick={() => setLinkedRetry(value => value + 1)}>Retry</button></>
+            : linkedState === 'done' ? 'No linked product / tailoring bill found to consolidate with this bill.' : ''}
+        </p>}
         {(drawings.length > 0 || order.billKind === 'tailoring') && <section className="offline-bill-drawings" aria-label="Drawing copies">
           <p><strong>Drawing copies</strong> · Print separately from the bill</p>
           {drawings.length ? <>
