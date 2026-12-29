@@ -76,12 +76,31 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
         scanner = new Html5Qrcode(containerId, {
           formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E, Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.DATA_MATRIX],
           verbose: false,
+          // Native BarcodeDetector on Android Chrome decodes 1D labels far
+          // more reliably than the JS fallback; ignored where unsupported.
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
         })
-        await scanner.start({ facingMode: 'environment' }, {
-          fps: 15,
-          qrbox: (width, height) => ({ width: Math.floor(Math.min(width * 0.9, 640)), height: Math.floor(Math.min(height * 0.65, 300)) }),
-          aspectRatio: 1.7778,
-        }, value => { if (active) void submitRef.current(value) }, () => {})
+        // No fixed aspectRatio: forcing 16:9 landscape on a portrait phone
+        // crops/letterboxes the feed and 1D barcodes never decode. Wide,
+        // short scan box suits CODE_128 labels; fps 10 reduces motion blur.
+        const scanConfig = {
+          fps: 10,
+          qrbox: (width: number, height: number) => ({ width: Math.floor(Math.min(width * 0.94, 680)), height: Math.floor(Math.min(height * 0.45, 240)) }),
+          disableFlip: false,
+        }
+        const onDecode = (value: string) => { if (active) void submitRef.current(value) }
+        try {
+          await scanner.start(
+            { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            scanConfig, onDecode, () => {},
+          )
+        } catch (firstError) {
+          // Rear-camera constraint rejected (some iOS/desktop browsers):
+          // retry once with the default camera before giving up.
+          if (!active) throw firstError
+          try { if (scanner.isScanning) await scanner.stop() } catch { /* not started */ }
+          await scanner.start({ facingMode: 'environment' }, scanConfig, onDecode, () => {})
+        }
         if (active) setCameraState('running')
       } catch (cameraError) {
         let permissionGranted = false
@@ -149,7 +168,8 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
         setCameraState(cameraEnabled ? 'idle' : 'starting')
         setCameraEnabled(previous => !previous)
       }} className="flex min-h-11 items-center gap-2 rounded-lg border border-emerald-700 px-3 text-sm text-emerald-200"><Camera className="h-4 w-4" />{cameraEnabled ? 'Stop camera' : cameraState === 'failed' ? 'Retry camera' : 'Start camera'}</button>
-      {cameraState === 'starting' && <p role="status" className="text-sm text-emerald-200">Allow camera access in Chrome when prompted. Waiting for camera...</p>}
+      {cameraState === 'starting' && <p role="status" className="text-sm text-emerald-200">Allow camera access when prompted. Waiting for camera...</p>}
+      {cameraState === 'running' && cameraEnabled && <p role="status" className="text-sm text-emerald-200">Camera on — hold the barcode inside the box, flat and well lit.</p>}
       <div id={containerId} hidden={!cameraEnabled} className="min-h-[230px] w-full overflow-hidden rounded-lg bg-black [&_video]:!w-full" />
       {cameraError && <p role="alert" className="text-sm text-red-300">{cameraError}</p>}
       {!cameraEnabled && <div className="space-y-1">
