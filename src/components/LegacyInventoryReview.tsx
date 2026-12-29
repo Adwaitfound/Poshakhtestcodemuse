@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { productCategory } from '@/lib/product-categories'
 
 export type HistoricalItem = {
@@ -12,7 +12,8 @@ export type HistoricalItem = {
   metres: number | null
   unit: string | null
   sizes: { size: string; quantity: number }[]
-  image: string | null
+  hasImage?: boolean
+  image?: string | null
 }
 
 export function legacyItemMatches(item: HistoricalItem, search: string, filter: string): boolean {
@@ -28,16 +29,38 @@ export function legacyItemMatches(item: HistoricalItem, search: string, filter: 
   return false
 }
 
+function LegacyImage({ item }: { item: HistoricalItem }) {
+  const [src, setSrc] = useState<string | null>(item.image || null)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (src || !item.hasImage) return
+    const el = ref.current
+    if (!el) return
+    let cancelled = false
+    const obs = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      obs.disconnect()
+      fetch(`/api/inventory/legacy-review?image=${encodeURIComponent(item.id)}`, { credentials: 'include' })
+        .then(response => response.ok ? response.json() : null)
+        .then(result => { if (!cancelled && result?.image) setSrc(result.image) })
+        .catch(() => {})
+    }, { rootMargin: '120px' })
+    obs.observe(el)
+    return () => { cancelled = true; obs.disconnect() }
+  }, [item.id, item.hasImage, src])
+  return <div ref={ref} className="absolute inset-0 bg-gray-200">{src && <img loading="lazy" decoding="async" src={src} alt="" className="h-full w-full object-cover" />}</div>
+}
+
 export function LegacyInventoryCard({ item }: { item: HistoricalItem }) {
   const date = item.updatedAt ? new Date(item.updatedAt) : null
   const nonzeroSizes = item.sizes.filter(size => size.quantity > 0)
   const recorded = item.type?.toLowerCase() === 'fabric'
     ? item.metres === null ? 'Not recorded' : `${item.metres} ${item.unit || 'm'}`
     : item.sizes.length ? nonzeroSizes.length ? nonzeroSizes.map(size => `${size.size}: ${size.quantity}`).join(', ') : '0' : 'Not recorded'
-  return <article className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-gray-800 ring-2 ring-amber-500">
-    {item.image && <img src={item.image} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+  return <article className="px-product-card relative aspect-[3/4] overflow-hidden rounded-2xl bg-gray-800 ring-2 ring-amber-500">
+    <LegacyImage item={item} />
     <span className="absolute right-2 top-2 rounded-full bg-amber-500 px-2 py-1 text-[10px] font-bold text-black">Historical</span>
-    <div className="absolute bottom-0 w-full space-y-1 bg-gradient-to-t from-black via-black/90 to-transparent p-3 pt-8">
+    <div className="px-on-image absolute bottom-0 w-full space-y-1 bg-gradient-to-t from-black via-black/80 to-transparent p-3 pt-10">
       <h4 className="font-bold text-white">{item.name || 'Unnamed legacy record'}</h4>
       <p className="text-xs text-gray-200">{item.type || 'Type not recorded'}{item.sku ? ` · ${item.sku}` : ''}</p>
       <p className="text-xs font-semibold text-amber-200">Historical stock: {recorded}</p>

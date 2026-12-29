@@ -1234,6 +1234,7 @@ export default function Orders({
         fabricCost: '', productionCost: '', platform: 'Shopify',
     })
     const [orderFilterStatus, setOrderFilterStatus] = useState('active')
+    const [visibleOrderCount, setVisibleOrderCount] = useState(50)
     const [orderSort, setOrderSort] = useState('date_desc')
     const [orderSearch, setOrderSearch] = useState('')
     const [orderDateRange, setOrderDateRange] = useState('30d')
@@ -2714,7 +2715,7 @@ export default function Orders({
                     )}
 
                     {/* Order cards */}
-                    {filteredOrders.map(order => {
+                    {filteredOrders.slice(0, visibleOrderCount).map(order => {
                         const isSelected = selectedOrders.has(order.id)
                         const orderNum = order.order_number || order.orderNumber
                         const custName = order.customer_name || order.customerName
@@ -2876,6 +2877,7 @@ export default function Orders({
                             </div>
                         )
                     })}
+                    {filteredOrders.length > visibleOrderCount && <button type="button" onClick={() => setVisibleOrderCount(count => count + 50)} className="px-load-more">Load more orders · showing {visibleOrderCount} of {filteredOrders.length}</button>}
                 </div>
 
                 {/* Bulk Delete Confirmation Modal */}

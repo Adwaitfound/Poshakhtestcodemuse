@@ -22,6 +22,20 @@ export async function GET(request: NextRequest) {
   const admin = teamAdminClient()
   if (!admin) return NextResponse.json({ error: 'Inventory service is not configured' }, { status: 503 })
 
+  // Single historical image, fetched lazily by the card when it nears the
+  // viewport. The list response must never embed base64 images: dozens of
+  // up-to-1MB data URIs in one JSON payload crashed Safari on iPhone
+  // ("A problem repeatedly occurred").
+  const imageId = request.nextUrl.searchParams.get('image')
+  if (imageId) {
+    const { data, error } = await admin.from('fabrics').select('id,data').eq('id', imageId).maybeSingle()
+    if (error || !data) return NextResponse.json({ error: 'Image not found' }, { status: 404 })
+    const saved = data.data && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data as Record<string, unknown> : {}
+    const image = text(saved.imageUrl)
+    const valid = image && image.length <= 1_000_000 && /^data:image\/(?:jpeg|png|webp|gif);base64,[a-z0-9+/=]+$/i.test(image) ? image : null
+    return NextResponse.json({ image: valid }, { headers: { 'Cache-Control': 'private, max-age=3600' } })
+  }
+
   const items = []
   const pageSize = 100
   for (let offset = 0; ; offset += pageSize) {
@@ -45,7 +59,7 @@ export async function GET(request: NextRequest) {
         metres: quantity(saved.currentLength),
         unit: text(saved.unit),
         sizes,
-        image: image && image.length <= 1_000_000 && /^data:image\/(?:jpeg|png|webp|gif);base64,[a-z0-9+/=]+$/i.test(image) ? image : null,
+        hasImage: Boolean(image && image.length <= 1_000_000 && /^data:image\/(?:jpeg|png|webp|gif);base64,[a-z0-9+/=]+$/i.test(image)),
       })
     }
     if (!data || data.length < pageSize) break

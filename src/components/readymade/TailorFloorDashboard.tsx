@@ -1937,7 +1937,7 @@ function TailorFloorAdminDashboard({
           />
         </button>
         {(expandedPlatforms[platform] ?? true) && (
-          <div className="flex gap-4 overflow-x-auto p-4 sm:gap-5 sm:p-5">
+          <div className="px-pillar-row flex gap-3 overflow-x-auto p-3 sm:gap-4 sm:p-5">
             {orderedGroups.map(([groupKey, group]) => {
               const [productName, workType] = groupKey.split("|");
               const groupId = `${platform}|${groupKey}`;
@@ -1952,14 +1952,14 @@ function TailorFloorAdminDashboard({
               return (
                 <article
                   key={groupId}
-                  className={`w-[280px] shrink-0 overflow-hidden rounded-2xl border bg-[#0b0b0b] ${urgent ? "border-rose-500/70" : "border-gray-800"}`}
+                  className={`px-pillar shrink-0 overflow-hidden border bg-white ${urgent ? "border-rose-500/70" : "border-black/10"}`}
                 >
-                  <div className="relative aspect-[4/5] bg-black">
+                  <div className="px-pillar-media relative bg-black">
                     {getProductImage(productName, group[0]?.productId || group[0]?.product_id) ? (
                       <img
                         src={getProductImage(productName, group[0]?.productId || group[0]?.product_id)!}
                         alt={productName}
-                        className="absolute inset-0 h-full w-full object-cover object-top opacity-80"
+                        loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-top"
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center">
@@ -1980,16 +1980,16 @@ function TailorFloorAdminDashboard({
                         {workType}
                       </span>
                     </div>
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black p-4 pt-14">
-                      <h4 className="line-clamp-2 font-black text-white">
+                    <div className="px-pillar-body">
+                      <h4 className="px-pillar-title line-clamp-2">
                         {productName}
                       </h4>
-                      <p className={`mt-1 text-sm font-bold ${tone.accent}`}>
+                      <p className="px-pillar-pieces">
                         {pieces.length} pieces
                       </p>
                     </div>
                   </div>
-                  <div className="p-3">
+                  <div className="px-pillar-actions p-3">
                     {isAdmin && <div className="mb-3 space-y-2 border-b border-gray-800 pb-3">
                       {group.map(task => <div key={task.id} data-task-actions={task.id} className="flex min-w-0 items-center gap-2">
                         <div className="min-w-0 flex-1 text-xs text-gray-300"><p className="break-words font-bold">{task.size} · {task.quantity} pcs</p><p className="break-words text-gray-500">{task.orderNumber || task.order_number || "Stock production"}</p></div>

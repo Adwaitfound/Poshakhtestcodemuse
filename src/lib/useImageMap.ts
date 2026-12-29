@@ -19,7 +19,7 @@ function fetchAllImages(): Promise<void> {
     ]).then(([fabricsRes, samplesRes]) => {
         const rows = [...(fabricsRes.data || []), ...(samplesRes.data || [])]
         rows.forEach((r: { id: string; imageUrl?: string | null }) => {
-            if (r.imageUrl) sharedImageCache.set(r.id, thumbUrl(r.imageUrl, 400))
+            if (r.imageUrl && !r.imageUrl.startsWith('data:') && sharedImageCache.size < 300) sharedImageCache.set(r.id, thumbUrl(r.imageUrl, 320))
         })
     })
     return fetchAllPromise

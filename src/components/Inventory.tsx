@@ -41,10 +41,12 @@ function LazyImage({ itemId, table = 'fabrics', alt = '' }: { itemId: string, ta
             if (cancelled) return
             const url = data?.imageUrl
             if (url) {
-                lazyImageCache.set(itemId, thumbUrl(url, 400))
-                setImgSrc(thumbUrl(url, 400))
+                // Never cache base64 data URIs: they are full-size bitmaps and
+                // an unbounded cache of them crashes Safari on iPhone.
+                if (!url.startsWith('data:')) lazyImageCache.set(itemId, thumbUrl(url, 320))
+                setImgSrc(thumbUrl(url, 320))
             }
-        }, { rootMargin: '300px' })
+        }, { rootMargin: '120px' })
         obs.observe(el)
         return () => { cancelled = true; obs.disconnect() }
     }, [itemId, table])
@@ -52,11 +54,12 @@ function LazyImage({ itemId, table = 'fabrics', alt = '' }: { itemId: string, ta
     return (
         <div ref={ref} className="absolute inset-0 bg-gray-200">
             {imgSrc && (
-                <img
+                <img loading="lazy"
                     src={imgSrc}
                     alt={alt}
                     decoding="async" className={`w-full h-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
                     onLoad={() => setLoaded(true)}
+                    onError={e => { const el = e.currentTarget; if (!el.src.startsWith('data:') && el.dataset.fallback !== '1') { el.dataset.fallback = '1'; el.src = el.src.replace('/storage/v1/render/image/public/', '/storage/v1/object/public/').split('?')[0] } }}
                 />
             )}
         </div>
@@ -1027,6 +1030,8 @@ export default function Inventory({
     const [physicalLabels, setPhysicalLabels] = useState<PhysicalLabel[]>([])
     const [imageModalUrl, setImageModalUrl] = useState<string | null>(null)
     const [isBackfilling, setIsBackfilling] = useState(false)
+    const [visibleCount, setVisibleCount] = useState(24)
+    useEffect(() => { setVisibleCount(24) }, [searchTerm, inventoryFilter, sortKey])
 
     const loadPhysicalLabels = async (item: InventoryItem) => {
         try {
@@ -1188,7 +1193,7 @@ export default function Inventory({
             {lowStockItems.length > 0 && (
                 <div className="bg-gradient-to-r from-red-900/80 to-amber-900/60 border-2 border-red-500/60 rounded-2xl p-3 sm:p-4 shadow-lg">
                     <div className="flex items-center gap-2 mb-2">
-                        <AlertTriangle className="w-5 h-5 text-red-300 animate-pulse flex-shrink-0" />
+                        <AlertTriangle className="w-5 h-5 text-red-300  flex-shrink-0" />
                         <h3 className="text-sm font-bold text-red-200">{lowStockItems.length} item{lowStockItems.length !== 1 ? 's' : ''} below reorder point</h3>
                         <button
                             onClick={() => setInventoryFilter('low')}
@@ -1335,7 +1340,7 @@ export default function Inventory({
                         <Search className="w-5 h-5" />
                     </span>
                     <input
-                        className="w-full pl-10 p-3 bg-white rounded-xl border-2 border-lime-glow shadow-sm text-sm text-gray-900 placeholder-gray-400"
+                        className="px-inv-search w-full pl-10 p-3 bg-white rounded-xl border-2 border-lime-glow shadow-sm text-sm text-gray-900 placeholder-gray-400"
                         placeholder="Search..."
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
@@ -1371,7 +1376,7 @@ export default function Inventory({
                         <button
                             key={f.key}
                             onClick={() => setInventoryFilter(f.key)}
-                            className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all ${inventoryFilter === f.key ? 'bg-emerald-pine text-lime-glow shadow-lg' : 'bg-lime-glow text-emerald-pine border-2 border-lime-glow'}`}
+                            className={`px-chip-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all ${inventoryFilter === f.key ? 'px-chip-on' : 'px-chip'}`}
                         >
                             {f.label}{count > 0 ? ` (${count})` : ''}
                         </button>
@@ -1380,11 +1385,12 @@ export default function Inventory({
             </div>
 
             {showLegacyReview && legacy.error && <p role="alert" className="text-sm text-red-300">{legacy.error} <button type="button" className="underline" onClick={legacy.retry}>Retry</button></p>}
+            {inventoryItems.length === 0 && <div className="px-loading" role="status"><span className="px-spinner" />Loading inventory…</div>}
             {showLegacyReview && !legacy.items && !legacy.error && <p className="text-sm text-gray-300">Loading recovered products...</p>}
             {visibleLegacyItems.length > 0 && <p className="rounded-xl border border-amber-600/70 bg-amber-950/30 p-3 text-sm text-amber-100">Recovered products appear below with a Historical badge. Their saved quantities are not current stock counts; check physical inventory and possible duplicates before making changes.</p>}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 p-2">
-                {visibleLegacyItems.map(item => <LegacyInventoryCard key={`legacy-${item.id}`} item={item} />)}
-                {inventoryList.map(item => {
+                {visibleLegacyItems.slice(0, visibleCount).map(item => <LegacyInventoryCard key={`legacy-${item.id}`} item={item} />)}
+                {inventoryList.slice(0, Math.max(0, visibleCount - Math.min(visibleLegacyItems.length, visibleCount))).map(item => {
                     const isFabric = item.type === 'fabric'
 
                     if (isFabric) {
@@ -1396,11 +1402,11 @@ export default function Inventory({
                         return (
                             <div
                                 key={item.id}
-                                className={`relative aspect-[3/4] rounded-2xl overflow-hidden shadow-md bg-gray-200 cursor-pointer hover:shadow-xl hover:scale-[1.02] transition-all ${isZero ? 'ring-2 ring-orange-500 animate-pulse' : needsOrder ? 'ring-2 ring-red-500' : linkedOutfits.length > 0 ? 'ring-2 ring-amber-400/60' : ''}`}
+                                className={`px-product-card relative aspect-[3/4] rounded-2xl overflow-hidden shadow-md bg-gray-200 cursor-pointer ${isZero ? 'ring-2 ring-orange-500' : needsOrder ? 'ring-2 ring-red-500' : linkedOutfits.length > 0 ? 'ring-2 ring-amber-400/60' : ''}`}
                                 onClick={() => openItemDetail(item.id)}
                             >
                                 <LazyImage itemId={item.id} alt={item.name ?? ''} />
-                                <div className="absolute bottom-0 w-full bg-gradient-to-t from-black/90 to-transparent p-2.5 pt-6">
+                                <div className="px-on-image absolute bottom-0 w-full bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2.5 pt-8">
                                     <h4 className="text-white font-bold text-xs lg:text-sm truncate">{item.name}</h4>
                                     <p className="text-[11px] text-gray-200 font-semibold">{(parseFloat(String(item.current_length || item.currentLength)) || 0).toFixed(1)} {item.unit}</p>
                                     {(item.vendorId || item.vendor_name || item.vendorName) && (() => {
@@ -1425,12 +1431,12 @@ export default function Inventory({
                                     )}
                                 </div>
                                 {isZero && (
-                                    <div className="absolute top-2 right-2 bg-orange-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full animate-pulse">
+                                    <div className="absolute top-2 right-2 bg-orange-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full ">
                                         Out of Stock
                                     </div>
                                 )}
                                 {!isZero && isLow && (
-                                    <div className="absolute top-2 right-2 bg-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full animate-pulse">
+                                    <div className="absolute top-2 right-2 bg-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full ">
                                         Order Now
                                     </div>
                                 )}
@@ -1458,11 +1464,11 @@ export default function Inventory({
                         return (
                             <div
                                 key={item.id}
-                                className={`relative aspect-[3/4] rounded-2xl overflow-hidden shadow-md bg-gray-200 cursor-pointer hover:shadow-xl hover:scale-[1.02] transition-all ${isZeroOutfit ? 'ring-2 ring-orange-500 animate-pulse' : needsProduction ? 'ring-2 ring-amber-500' : linkedFabric ? 'ring-2 ring-indigo-400/60' : ''}`}
+                                className={`px-product-card relative aspect-[3/4] rounded-2xl overflow-hidden shadow-md bg-gray-200 cursor-pointer ${isZeroOutfit ? 'ring-2 ring-orange-500' : needsProduction ? 'ring-2 ring-amber-500' : linkedFabric ? 'ring-2 ring-indigo-400/60' : ''}`}
                                 onClick={() => openItemDetail(item.id)}
                             >
                                 <LazyImage itemId={item.id} alt={item.name ?? ''} />
-                                <div className="absolute bottom-0 w-full bg-gradient-to-t from-black/80 to-transparent p-2.5 pt-5">
+                                <div className="px-on-image absolute bottom-0 w-full bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2.5 pt-8">
                                     <h4 className="text-white font-bold text-xs lg:text-sm truncate">{item.onlineSkus?.[0]?.product_title || item.name}</h4>
                                     <p className="text-[10px] text-lime-200">{productCategory(item)}</p>
                                     {!!item.onlineSkus?.length && <p className="truncate font-mono text-[9px] text-lime-300" title={item.onlineSkus.map(variant => variant.sku).join(', ')}>{item.onlineSkus.map(variant => variant.sku).join(', ')}</p>}
@@ -1486,12 +1492,12 @@ export default function Inventory({
                                     </div>
                                 )}
                                 {isZeroOutfit && (
-                                    <div className="absolute top-2 right-2 bg-orange-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full animate-pulse">
+                                    <div className="absolute top-2 right-2 bg-orange-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full ">
                                         {totalReady > 0 ? 'Reserved' : 'Out of Stock'}
                                     </div>
                                 )}
                                 {!isZeroOutfit && needsProduction && (
-                                    <div className={`absolute top-2 right-2 ${totalReady < 10 ? 'bg-red-500 animate-pulse' : 'bg-amber-500'} text-white text-[9px] font-bold px-2 py-0.5 rounded-full`}>
+                                    <div className={`absolute top-2 right-2 ${totalReady < 10 ? 'bg-red-500 ' : 'bg-amber-500'} text-white text-[9px] font-bold px-2 py-0.5 rounded-full`}>
                                         Send to Tailor
                                     </div>
                                 )}
@@ -1505,6 +1511,12 @@ export default function Inventory({
                     }
                 })}
             </div>
+
+            {(visibleLegacyItems.length + inventoryList.length) > visibleCount && (
+                <button type="button" onClick={() => setVisibleCount(count => count + 24)} className="px-load-more">
+                    Load more products · showing {Math.min(visibleCount, visibleLegacyItems.length + inventoryList.length)} of {visibleLegacyItems.length + inventoryList.length}
+                </button>
+            )}
 
             {inventoryList.length === 0 && visibleLegacyItems.length === 0 && (
                 <div className="text-center py-8 text-gray-500">

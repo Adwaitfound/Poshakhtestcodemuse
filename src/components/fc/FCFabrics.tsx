@@ -110,6 +110,8 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
     const [sharedSort, setSharedSort] = useState<'name' | 'stock_low' | 'stock_high'>('name')
     const [categoryFilter, setCategoryFilter] = useState('all')
     const [sortKey, setSortKey] = useState('name')
+    const [visibleCount, setVisibleCount] = useState(24)
+    useEffect(() => { setVisibleCount(24) }, [search, filter, categoryFilter, sortKey, sharedKind, storeId])
     const [showForm, setShowForm] = useState(false)
     const [form, setForm] = useState(emptyFab)
     const [editId, setEditId] = useState<any>(null)
@@ -795,8 +797,8 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                         <p className="px-2 text-[11px] text-emerald-300">Read-only Online stock. Send to this store, then confirm receipt in Receive stock before selling from physical inventory.</p>
                         {fabricShared.length > 0 && (
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 p-2">
-                                {fabricShared.map((fabric: any) => (
-                                    <div key={fabric.id} className="overflow-hidden rounded-2xl border border-emerald-700/40 bg-emerald-950/60 shadow-md">
+                                {fabricShared.slice(0, visibleCount).map((fabric: any) => (
+                                    <div key={fabric.id} className="px-stock-card overflow-hidden rounded-2xl border shadow-md">
                                         <div className="relative aspect-[3/4] bg-emerald-900/40">
                                             <CatalogueImage loading="lazy" decoding="async" src={fabric.imageUrl} signedSrc={fabric.signedImageUrl} className="absolute inset-0 h-full w-full object-cover" alt={fabric.name} onError={event => { event.currentTarget.style.display = 'none' }} />
                                             <span className="absolute left-2 top-2 rounded-full bg-emerald-700 px-2 py-0.5 text-[9px] font-bold text-white">Fabric</span>
@@ -811,11 +813,11 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                             </div>
                         )}
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 p-2">
-                            {sharedList.map((item: any) => {
+                            {sharedList.slice(0, Math.max(0, visibleCount - Math.min(fabricShared.length, visibleCount))).map((item: any) => {
                                 const sizes = Object.entries(item.stockBreakdown || {}).filter(([, value]) => Number(value) > 0)
                                 const total = sizes.reduce((sum: number, [, value]) => sum + (Number(value) || 0), 0)
                                 return (
-                                    <div key={item.id} className="overflow-hidden rounded-2xl border border-emerald-700/40 bg-emerald-950/60 shadow-md">
+                                    <div key={item.id} className="px-stock-card overflow-hidden rounded-2xl border shadow-md">
                                         <div className="relative aspect-[3/4] bg-emerald-900/40">
                                             {item.imageUrl ? (
                                                 <CatalogueImage loading="lazy" decoding="async" src={item.imageUrl} signedSrc={item.signedImageUrl} className="absolute inset-0 h-full w-full object-cover" alt={item.name} />
@@ -849,7 +851,7 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 p-2">
-                    {colourStockEntries(fabricList).map((entry, idx: number) => {
+                    {colourStockEntries(fabricList).slice(0, visibleCount).map((entry, idx: number) => {
                         if (entry.kind === 'group') {
                             const allColours = fabrics.filter((item: { stockGroupId?: string }) => item.stockGroupId === entry.id)
                             const totals = colourStockTotals(allColours)
@@ -894,9 +896,9 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                                 }}
                                 role={selectMode ? 'checkbox' : undefined}
                                 aria-checked={selectMode ? selectedIds.includes(fab.id) : undefined}
-                                className={`relative aspect-[3/4] rounded-2xl overflow-hidden shadow-md cursor-pointer hover:shadow-xl hover:scale-[1.02] transition-all ${
+                                className={`px-product-card relative aspect-[3/4] rounded-2xl overflow-hidden shadow-md cursor-pointer ${
                                     selectMode && selectedIds.includes(fab.id) ? 'ring-4 ring-amber-400'
-                                    : isOut ? 'ring-2 ring-orange-500 animate-pulse'
+                                    : isOut ? 'ring-2 ring-orange-500'
                                     : ''
                                 }`}
                             >
@@ -916,7 +918,7 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                                     </>
                                 )}
                                 {/* Bottom overlay */}
-                                <div className="absolute bottom-0 w-full bg-gradient-to-t from-black/90 via-black/60 to-transparent p-2.5 pt-8">
+                                <div className="px-on-image absolute bottom-0 w-full bg-gradient-to-t from-black/90 via-black/60 to-transparent p-2.5 pt-8">
                                     {fab.itemType && fab.itemType !== 'Fabric' && (
                                         <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-purple-900/60 text-purple-300 border border-purple-700/40 mb-1">{fab.itemType}</span>
                                     )}
@@ -944,7 +946,7 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                                 </div>
                                 {/* Badge */}
                                 {isOut && (
-                                    <div className="absolute top-2 right-2 bg-orange-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full animate-pulse">
+                                    <div className="absolute top-2 right-2 bg-orange-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
                                         Out of Stock
                                     </div>
                                 )}
@@ -952,6 +954,10 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                         )
                     })}
                 </div>
+            )}
+
+            {((showOnlineCatalogue && filter === 'shared') ? (onlineOutfits.length + onlineFabrics.length) : colourStockEntries(fabricList).length) > visibleCount && (
+                <button type="button" onClick={() => setVisibleCount(count => count + 24)} className="px-load-more">Load more stock · showing {visibleCount}</button>
             )}
 
             {/* ── Fabric Detail / Adjust Modal ── */}
