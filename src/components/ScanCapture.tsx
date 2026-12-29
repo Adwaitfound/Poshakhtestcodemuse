@@ -67,7 +67,7 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
     let scanner: import('html5-qrcode').Html5Qrcode | null = null
     const start = async () => {
       try {
-        await cleanupRef.current
+        await cleanupRef.current.catch(() => {})
         if (!active) return
         if (!window.isSecureContext) throw new Error('Camera scanning requires HTTPS or localhost. Use a scanner or enter the code below.')
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera capture is not supported in this browser. Open the secure app directly in Chrome.')
@@ -89,18 +89,12 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
           disableFlip: false,
         }
         const onDecode = (value: string) => { if (active) void submitRef.current(value) }
-        try {
-          await scanner.start(
-            { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-            scanConfig, onDecode, () => {},
-          )
-        } catch (firstError) {
-          // Rear-camera constraint rejected (some iOS/desktop browsers):
-          // retry once with the default camera before giving up.
-          if (!active) throw firstError
-          try { if (scanner.isScanning) await scanner.stop() } catch { /* not started */ }
-          await scanner.start({ facingMode: 'environment' }, scanConfig, onDecode, () => {})
-        }
+        // Single start only, simple constraint (the pre-existing working
+        // form). Never call start() twice on one Html5Qrcode instance:
+        // a rejected first start leaves it mid-transition and the retry
+        // throws "Cannot transition to a new state, already under
+        // transition" on iPhone Safari.
+        await scanner.start({ facingMode: 'environment' }, scanConfig, onDecode, () => {})
         if (active) setCameraState('running')
       } catch (cameraError) {
         let permissionGranted = false
@@ -119,17 +113,10 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
     return () => {
       active = false
       cleanupRef.current = started.then(async () => {
-        try {
-          if (scanner?.isScanning) await scanner.stop()
-          scanner?.clear()
-        } catch (failure) {
-          console.error('Could not release barcode scanner camera', failure)
-          if (mountedRef.current) {
-            setCameraError('The previous camera session could not close. Reload this page before trying the camera again.')
-            setCameraState('failed')
-          }
-          throw failure
-        }
+        // Never throw: a failed/transitioning scanner must not poison
+        // the next start (html5-qrcode throws transition errors here).
+        try { if (scanner?.isScanning) await scanner.stop() } catch { /* already stopped/transitioning */ }
+        try { scanner?.clear() } catch { /* ignore */ }
       })
       // Keep cleanup failures visible without an unhandled rejection; the next start
       // still waits on the original promise and will not open a second camera session.
@@ -144,7 +131,7 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
     setError('')
     let scanner: import('html5-qrcode').Html5Qrcode | null = null
     try {
-      await cleanupRef.current
+      await cleanupRef.current.catch(() => {})
       if (!mountedRef.current) return
       const { Html5Qrcode } = await import('html5-qrcode')
       if (!mountedRef.current) return
@@ -163,7 +150,7 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
 
   return (
     <div className="w-full space-y-3">
-      <button type="button" disabled={photoBusy || disabled} aria-pressed={cameraEnabled} onClick={() => {
+      <button type="button" disabled={photoBusy || disabled || cameraState === 'starting'} aria-pressed={cameraEnabled} onClick={() => {
         setCameraError('')
         setCameraState(cameraEnabled ? 'idle' : 'starting')
         setCameraEnabled(previous => !previous)
