@@ -200,13 +200,13 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
         <div className="space-y-4">
             {/* Header with time range */}
             <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-emerald-pine">📊 Platform Performance</h3>
-                <div className="flex gap-1 bg-emerald-pine/10 rounded-xl p-0.5">
+                <h3 className="text-lg font-bold text-black">📊 Platform Performance</h3>
+                <div className="flex gap-1 bg-black/[0.06] rounded-xl p-0.5">
                     {([{ key: '7d' as const, label: '7D' }, { key: '30d' as const, label: '30D' }, { key: 'all' as const, label: 'All' }]).map(t => (
                         <button
                             key={t.key}
                             onClick={() => setTimeRange(t.key)}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${timeRange === t.key ? 'bg-emerald-pine text-lime-glow' : 'text-emerald-pine/60 hover:text-emerald-pine'}`}
+                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${timeRange === t.key ? 'bg-black text-white' : 'text-black/60 hover:text-black'}`}
                         >
                             {t.label}
                         </button>
@@ -269,14 +269,14 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
 
             {/* Monthly Revenue Trend */}
             {monthlyTrend.length > 0 && (
-                <div className="bg-lime-glow/30 p-4 rounded-2xl border-2 border-lime-glow">
-                    <h4 className="text-sm font-bold text-emerald-pine mb-3">📈 Monthly Revenue by Platform</h4>
+                <div className="bg-white p-4 rounded-2xl border-2 border-black/10">
+                    <h4 className="text-sm font-bold text-black mb-3">📈 Monthly Revenue by Platform</h4>
                     <div className="space-y-2">
                         {monthlyTrend.map(m => (
                             <div key={m.month}>
                                 <div className="flex items-center justify-between mb-1">
-                                    <span className="text-xs font-bold text-emerald-pine/80">{m.label}</span>
-                                    <span className="text-xs text-emerald-pine/60">₹{(m.total / 1000).toFixed(1)}k</span>
+                                    <span className="text-xs font-bold text-black/80">{m.label}</span>
+                                    <span className="text-xs text-black/60">₹{(m.total / 1000).toFixed(1)}k</span>
                                 </div>
                                 <div className="flex h-5 rounded-full overflow-hidden bg-gray-200">
                                     {PLATFORMS.map(p => {
@@ -303,7 +303,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
                         {PLATFORMS.map(p => (
                             <div key={p} className="flex items-center gap-1">
                                 <div className={`w-3 h-3 rounded-full ${PLATFORM_COLORS[p].chip}`} />
-                                <span className="text-[10px] text-emerald-pine/70 font-bold">{p}</span>
+                                <span className="text-[10px] text-black/70 font-bold">{p}</span>
                             </div>
                         ))}
                     </div>
@@ -312,7 +312,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
 
             {/* Top Products per Platform */}
             {activePlatforms.length > 0 && (
-                <div className="bg-emerald-pine p-4 rounded-2xl border-2 border-lime-glow">
+                <div className="bg-emerald-pine p-4 rounded-2xl border-2 border-black/10">
                     <h4 className="text-sm font-bold text-lime-glow mb-3">🏆 Top Sellers by Platform</h4>
                     <div className="space-y-3">
                         {activePlatforms.map(p => {
@@ -349,7 +349,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
             {/* Pricing Viability */}
             {activePlatforms.length > 1 && (
                 <div className="bg-white p-4 rounded-2xl border-2 border-emerald-pine/30 shadow-md">
-                    <h4 className="text-sm font-bold text-emerald-pine mb-3">💰 Pricing & Margin Comparison</h4>
+                    <h4 className="text-sm font-bold text-black mb-3">💰 Pricing & Margin Comparison</h4>
                     <div className="overflow-x-auto">
                         <table className="w-full text-xs">
                             <thead>

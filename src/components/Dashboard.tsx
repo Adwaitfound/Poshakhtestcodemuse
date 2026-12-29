@@ -549,10 +549,10 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
                         <h3 className="mt-2 text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-7xl">{financialMetrics.totalSold}</h3>
                     )}
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-[#cef17b] px-3 py-1 text-[13px] font-bold text-[#084734]">{financialMetrics.totalSold} orders</span>
+                        <span className="rounded-full bg-[#cef17b] px-3 py-1 text-[13px] font-bold text-[#084734]">{financialMetrics.totalSold} Orders</span>
                         {userRole === 'admin' && (
                             <span className="rounded-full bg-black/[0.06] px-3 py-1 text-[13px] font-semibold text-black/70">
-                                Net profit <span className={`font-bold tabular-nums ${financialMetrics.netProfit >= 0 ? 'text-[#084734]' : 'text-black'}`}>₹{financialMetrics.netProfit.toLocaleString('en-IN')}</span> ({financialMetrics.profitMargin}%) · after ads
+                                Net Profit <span className={`font-bold tabular-nums ${financialMetrics.netProfit >= 0 ? 'text-[#084734]' : 'text-black'}`}>₹{financialMetrics.netProfit.toLocaleString('en-IN')}</span> ({financialMetrics.profitMargin}%) · after ads
                             </span>
                         )}
                     </div>
@@ -612,7 +612,7 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
                 {/* Action items */}
                 {(actionItems.readyToShip.length > 0 || actionItems.codOverdue.length > 0 || actionItems.lowStock.length > 0 || actionItems.atTailor.length > 0) && (
                     <section className="ph-rise mb-10" style={{ animationDelay: '170ms' }}>
-                        <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Needs you</h3>
+                        <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">⚡ Action Items</h3>
                         <div className="divide-y divide-black/[0.07]">
                             {actionItems.readyToShip.length > 0 && (
                                 <div className="flex items-center gap-4 py-4">
