@@ -51,12 +51,13 @@ function PurchaseAlerts({ onOpen }: { onOpen: () => void }) {
     void fetch('/api/purchase-invoices?summary=1', { credentials: 'include', cache: 'no-store' }).then(response => response.ok ? response.json() : null).then(setSummary).catch(() => {})
   }, [])
   if (!summary || (!summary.pendingCosts && !summary.overdueCount)) return null
+  const total = summary.pendingCosts + summary.overdueCount
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-[28px] bg-white p-5 text-sm font-semibold text-neutral-900 shadow-[0_18px_40px_-22px_rgba(0,0,0,.6)]">
-      {summary.pendingCosts > 0 && <span>🧾 <b>{summary.pendingCosts}</b> piece{summary.pendingCosts === 1 ? '' : 's'} added by staff need a purchase cost.</span>}
-      {summary.overdueCount > 0 && <span>⏰ <b>{summary.overdueCount}</b> vendor invoice{summary.overdueCount === 1 ? ' is' : 's are'} overdue (₹{Math.round(summary.overdueAmount).toLocaleString('en-IN')}).</span>}
-      <button type="button" onClick={onOpen} className="ml-auto rounded-full bg-[#cef17b] px-4 py-2 text-xs font-extrabold text-[#102b0d]">Open Vendors</button>
-    </div>
+    <button type="button" onClick={onOpen} role="status" className="px-alerts" style={{display:'block',width:'100%',textAlign:'left',border:0,cursor:'pointer',font:'inherit'}}>
+      <span className="px-alert-num">{total}</span>
+      <b>Purchase Alerts</b>
+      <small>Vendor bills needing action{summary.pendingCosts > 0 ? ` · ${summary.pendingCosts} piece${summary.pendingCosts === 1 ? '' : 's'} need a purchase cost` : ''}{summary.overdueCount > 0 ? ` · ${summary.overdueCount} overdue (₹${Math.round(summary.overdueAmount).toLocaleString('en-IN')})` : ''}</small>
+    </button>
   )
 }
 
@@ -658,8 +659,9 @@ export default function HomePage() {
           </React.Suspense></>
         ) : (
           <>
-        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1>{modeChips}<p>{h[1]}</p></section>) })()}
+        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1>{modeChips}</section>) })()}
         {['admin', 'owner'].includes(userProfile.role) && !['vendors', 'tailor_floor'].includes(activeTab) && <PurchaseAlerts onOpen={() => setActiveTab('vendors')} />}
+        {storeMode === 'readymade' && <p className="d-sub">{activeTab === 'home' ? 'Online homepage — same information, stacked-card layout.' : ({home:'',inventory:'Low-stock carousel on top, product cards below — keep scrolling, it loads more.',orders:'Tap an order to advance its timeline.',vendors:'Swipe left to reveal Pay.',customers:'Segments, repeat buyers and order history.',money_truth:'Last 30 days · profit unverified until costs complete.',stock_history:'Ledger timeline.',sku_master:'Dense scan-and-search table.',shipping_stats:'Courier mix, delivery and RTO.',tailor_floor:'Cutting to ready, stage by stage.',samples:'Gallery of sample pieces.',trends:'Charts and ranked sellers.',add:'Add a product to inventory.',import:'Imports and connected channels.'} as Record<string,string>)[activeTab] || ''}</p>}
         <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading…</p>}>
         {activeTab === 'home' && (
           <TabBoundary label="Home"><Dashboard allOrders={allOrders} inventoryItems={inventoryItems} userRole={userProfile.role} /></TabBoundary>
