@@ -59,7 +59,26 @@ export async function GET(request: NextRequest) {
       .map(row => normalizeTailoringOrder(row))
       .filter(other => other.status !== 'Cancelled' && other.appIntakeKind !== 'quote' && other.storeId === order.storeId
         && (!order.customerId || !other.customerId || other.customerId === order.customerId))
-    return NextResponse.json(protectOfflineCosts({ orders: linked }, live.session), { headers })
+    // Manual picker candidates: bills for the same customer phone at this store
+    // that were never linked (e.g. product bill one month, tailoring bill later).
+    // Staff tick the ones to consolidate; nothing is merged automatically.
+    const phoneDigits = String(order.phone || order.customerPhone || '').replace(/\D/g, '')
+    const last10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : ''
+    let candidates: ReturnType<typeof normalizeTailoringOrder>[] = []
+    if (last10) {
+      const { data: samePhone, error: phoneError } = await admin.from('offline_orders')
+        .select('id,data,created_at')
+        .or(`data->>phone.ilike.%${last10}%,data->>customerPhone.ilike.%${last10}%`)
+        .order('created_at', { ascending: false }).limit(50)
+      if (phoneError) return NextResponse.json({ error: 'Could not load linked bills' }, { status: 503, headers })
+      const linkedIds = new Set(linked.map(bill => bill.id))
+      candidates = (samePhone || [])
+        .filter(row => row.id !== linkedTo && !linkedIds.has(row.id))
+        .map(row => normalizeTailoringOrder(row))
+        .filter(other => other.status !== 'Cancelled' && other.appIntakeKind !== 'quote' && other.storeId === order.storeId
+          && String(other.phone || other.customerPhone || '').replace(/\D/g, '').slice(-10) === last10)
+    }
+    return NextResponse.json(protectOfflineCosts({ orders: linked, candidates }, live.session), { headers })
   }
   if (orderId !== null) {
     if (!validId(orderId) || storeId !== null) return NextResponse.json({ error: 'Choose one valid order ID or store' }, { status: 400 })

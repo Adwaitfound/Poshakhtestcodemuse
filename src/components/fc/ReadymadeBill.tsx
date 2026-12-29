@@ -11,6 +11,8 @@ import { billMoney, ukRate } from '@/lib/order-currency'
 
 export default function ReadymadeBill({ order: savedBill, onClose }: { order: OfflineBill; onClose: () => void }) {
   const [linkedBills, setLinkedBills] = useState<OfflineBill[]>([])
+  const [candidateBills, setCandidateBills] = useState<OfflineBill[]>([])
+  const [pickedIds, setPickedIds] = useState<string[]>([])
   const [combined, setCombined] = useState(false)
   const [linkedState, setLinkedState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [linkedRetry, setLinkedRetry] = useState(0)
@@ -28,18 +30,23 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         const orders = Array.isArray(data.orders) ? data.orders : []
         // Tailoring bills store charges on garments, not receipt items: convert
         // them to service lines so the consolidated bill shows every charge.
-        setLinkedBills(orders.map((bill: OfflineBill) =>
-          bill.items?.some(item => item.lineType) ? bill : orderReceipt(bill)))
+        const toReceipt = (bill: OfflineBill) => bill.items?.some(item => item.lineType) ? bill : orderReceipt(bill)
+        setLinkedBills(orders.map(toReceipt))
+        setCandidateBills((Array.isArray(data.candidates) ? data.candidates : []).map(toReceipt))
+        setPickedIds([])
         if (orders.length) setCombined(true)
         setLinkedState('done')
       })
       .catch(() => { if (active) setLinkedState('error') })
     return () => { active = false }
   }, [savedBill.id, savedBill.status, linkedRetry])
+  const pickedBills = candidateBills.filter(bill => bill.id && pickedIds.includes(bill.id))
+  const extraBills = [...linkedBills, ...pickedBills]
   const combinedBill = useMemo(() => {
-    if (!linkedBills.length) return null
-    try { return combineBills([savedBill, ...linkedBills]) } catch { return null }
-  }, [savedBill, linkedBills])
+    if (!extraBills.length) return null
+    try { return combineBills([savedBill.items?.some(item => item.lineType) ? savedBill : orderReceipt(savedBill), ...extraBills]) } catch { return null }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedBill, linkedBills, candidateBills, pickedIds])
   const order = combined && combinedBill ? combinedBill : savedBill
   const pounds = ukRate(order) ? billMoney(order) : null
   const money = (value: number) => pounds ? pounds(Number(value)) : Number(value).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })
@@ -201,12 +208,20 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         <button type="button" disabled={output !== null} onClick={onClose}>Close bill</button>
         {combinedBill ? <label style={{ width: '100%', color: '#163d2d', background: combined ? '#d5e7a0' : '#faf7ef', fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '10px 14px', borderRadius: 10, cursor: 'pointer' }}>
           <input type="checkbox" checked={combined} disabled={output !== null} onChange={event => { setCombined(event.target.checked); setShareFile(null); setOutputMessage(''); setOutputError('') }} style={{ width: 24, height: 24, flexShrink: 0 }} />
-          <span>Consolidated bill (products + tailoring)<br /><span style={{ fontSize: 13, fontWeight: 400 }}>Includes {savedBill.orderNumber} + {linkedBills.map(bill => bill.orderNumber).join(', ')} · untick for this bill only</span></span>
+          <span>Consolidated bill (products + tailoring)<br /><span style={{ fontSize: 13, fontWeight: 400 }}>Includes {savedBill.orderNumber} + {extraBills.map(bill => bill.orderNumber).join(', ')} · untick for this bill only</span></span>
         </label> : savedBill.id && savedBill.status !== 'Cancelled' && <p className="offline-bill-output-message" role="status">
           {linkedState === 'loading' ? 'Checking for linked product / tailoring bills to consolidate…'
             : linkedState === 'error' ? <>Could not check for linked bills. <button type="button" onClick={() => setLinkedRetry(value => value + 1)}>Retry</button></>
-            : linkedState === 'done' ? 'No linked product / tailoring bill found to consolidate with this bill.' : ''}
+            : linkedState === 'done' ? (candidateBills.length ? 'No linked bill yet — tick a bill below to consolidate.' : 'No linked product / tailoring bill found to consolidate with this bill.') : ''}
         </p>}
+        {candidateBills.length > 0 && <section style={{ width: '100%', padding: 12, border: '1px solid #416b55', borderRadius: 12, color: '#faf7ef' }} aria-label="Add another bill to consolidate">
+          <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>Add another bill of this customer</p>
+          <p style={{ margin: '0 0 10px', fontSize: 13 }}>Same phone number, not linked yet. Tick the bill(s) to include in one consolidated bill.</p>
+          {candidateBills.map(bill => <label key={bill.id || bill.orderNumber} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 52, padding: '8px 10px', marginBottom: 8, borderRadius: 10, cursor: 'pointer', fontSize: 14, background: bill.id && pickedIds.includes(bill.id) ? '#d5e7a0' : 'rgba(250,247,239,.08)', color: bill.id && pickedIds.includes(bill.id) ? '#163d2d' : '#faf7ef' }}>
+            <input type="checkbox" checked={!!bill.id && pickedIds.includes(bill.id)} disabled={output !== null || !bill.id} onChange={event => { setPickedIds(ids => event.target.checked ? [...ids, bill.id!] : ids.filter(id => id !== bill.id)); if (event.target.checked) setCombined(true); setShareFile(null); setOutputMessage(''); setOutputError('') }} style={{ width: 24, height: 24, flexShrink: 0 }} />
+            <span><strong>{bill.orderNumber}</strong> · {bill.billKind === 'tailoring' ? 'Tailoring' : 'Products'}{bill.orderDate ? ` · ${bill.orderDate}` : ''} · {money(Number(bill.totalBill ?? bill.totalAmount ?? 0))}<br /><span style={{ fontSize: 12 }}>{bill.customerName}</span></span>
+          </label>)}
+        </section>}
         {(drawings.length > 0 || order.billKind === 'tailoring') && <section className="offline-bill-drawings" aria-label="Drawing copies">
           <p><strong>Drawing copies</strong> · Print separately from the bill</p>
           {drawings.length ? <>
