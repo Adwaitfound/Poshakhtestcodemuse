@@ -2760,9 +2760,9 @@ html, body { overflow-x: clip; }
 .px-pill{display:inline-block;background:#eef7dc;color:#365c12;font-weight:800;border-radius:999px;padding:6px 10px;font-size:12px}
 .px-stats{display:flex;gap:18px;margin-top:18px}
 .px-stats div{flex:1}.px-stats b{font-size:22px;display:block}.px-stats span{font-size:12px;color:rgba(0,0,0,.55)}
-.px-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 16px;scrollbar-width:none}
+.px-carousel{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 16px;scrollbar-width:none}
 .px-carousel::-webkit-scrollbar{display:none}
-.px-peek{flex:0 0 78%;scroll-snap-align:center;background:#fff;border-radius:26px;padding:18px;border:0;text-align:left;font:inherit;color:#111;cursor:pointer}
+.px-peek{flex:0 0 78%;align-self:flex-start;scroll-snap-align:center;background:#fff;border-radius:26px;padding:18px;border:0;text-align:left;font:inherit;color:#111;cursor:pointer}
 .px-peek small{color:rgba(0,0,0,.55)}
 .px-storecard{transition:.3s}
 .px-storecard.sel{outline:3px solid #cef17b;transform:scale(1.01)}
@@ -2975,7 +2975,12 @@ body.d-ui{background:#111 !important;font-family:var(--font-manrope),system-ui,s
 .d-main[data-tab="inventory"] .px-grid{grid-template-columns:1fr 1fr !important}
 /* Button tier exact pill, no hover scale */
 button:hover:not(:disabled){scale:none !important;transform:none}
-.d-ui :is(.d-main,.d-offline) button:not(.px-cta,.d-mobile-nav button){border-radius:999px}
+.d-ui :is(.d-main,.d-offline) button:not(.px-cta,.d-mobile-nav button,.px-peek,.px-storecard,.px-morelink,.px-row-btn,.px-prod,.px-scan-cardrow){border-radius:999px}
+/* Card-shaped buttons keep card geometry, never pill/oval */
+.d-ui :is(.d-main,.d-offline) .px-carousel .px-peek{border-radius:26px}
+.d-ui :is(.d-main,.d-offline) .px-morelink{border-radius:18px}
+.d-ui :is(.d-main,.d-offline) .px-prod{border-radius:24px}
+.d-ui :is(.d-main,.d-offline) .px-row-btn,.d-ui :is(.d-main,.d-offline) .px-scan-cardrow{border-radius:0}
 .d-ui .d-main button[class*="bg-purple-"],.d-ui .d-main button[class*="bg-indigo-"],.d-ui .d-main button[class*="bg-violet-"]{background:#173d12 !important;color:#fff !important}
 .d-ui .d-main button[class*="bg-orange-"],.d-ui .d-main button[class*="bg-amber-"]{background:#cef17b !important;color:#102b0d !important}
 *{transition:none !important}
