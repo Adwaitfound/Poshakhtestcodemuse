@@ -6,6 +6,8 @@ import { activeTeamSession, logTeamActivity } from '@/lib/team-auth'
 import { normalizeTailoringOrder, tailoringQueueOrder, protectOfflineCosts, enrichTailoringReferences } from '../_server/tailoring-order'
 import { loadCurrentCustomerNames, withCurrentCustomerNames } from '@/lib/offline-customer-names'
 import { storeOfflineOrderMedia } from '@/lib/offline-order-media'
+import { normalizePrices } from '@/lib/offline-service-prices'
+import { withResolvedAddonNames } from '@/lib/offline-bill'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -78,7 +80,18 @@ export async function GET(request: NextRequest) {
         .filter(other => other.status !== 'Cancelled' && other.appIntakeKind !== 'quote' && other.storeId === order.storeId
           && String(other.phone || other.customerPhone || '').replace(/\D/g, '').slice(-10) === last10)
     }
-    return NextResponse.json(protectOfflineCosts({ orders: linked, candidates }, live.session), { headers })
+    // Add-on names: older bills may carry a charge with no ticked add-on
+    // names. Resolve them from the saved price list so the printed bill
+    // says what the add-on was, and send the list so the opened bill can
+    // resolve its own lines the same way.
+    const { data: priceRow } = await admin.from('offline_prices').select('data').eq('id', 'config').maybeSingle()
+    const savedPrices = (priceRow?.data || {}) as Record<string, unknown>
+    const addonPrices = Object.keys(savedPrices).length ? normalizePrices(savedPrices, {}) : normalizePrices({})
+    return NextResponse.json(protectOfflineCosts({
+      orders: linked.map(bill => withResolvedAddonNames(bill, addonPrices)),
+      candidates: candidates.map(bill => withResolvedAddonNames(bill, addonPrices)),
+      addonPrices,
+    }, live.session), { headers })
   }
   if (orderId !== null) {
     if (!validId(orderId) || storeId !== null) return NextResponse.json({ error: 'Choose one valid order ID or store' }, { status: 400 })

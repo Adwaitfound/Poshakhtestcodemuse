@@ -417,3 +417,22 @@ test('consolidated receipt shows tailoring charges stored on garments, once', ()
   assert.deepEqual(bill.items.map(item => item.itemName), ['Silk', 'Blouse', 'Lining (Blouse)'])
   assert.equal(bill.items[1].group, 'Tailoring · FC-2')
 })
+
+test('unnamed add-on charges are named from the price list (BR-R-000201 pattern)', () => {
+  const prices = { 'Kurta with Trousers': { addons: { Lining: 350, Padding: 100 } } }
+  const bill = labels.orderReceipt({
+    orderNumber: 'BR-R-000201', customerName: 'Buyer', totalBill: 8500, advancePaid: 0,
+    garments: [
+      { type: 'Kurta with Trousers', serviceCharge: 1900, addonCharges: 450, addons: [] },
+      { type: 'Kurta with Trousers', serviceCharge: 1900, addonCharges: 350 },
+      { type: 'Kurta with Trousers', serviceCharge: 1900, addonCharges: 999, instructions: 'piping on neckline' },
+    ],
+  }, prices)
+  const names = bill.items.map(item => item.itemName)
+  assert.ok(names.includes('Lining, Padding (Kurta with Trousers)'), names.join(' | '))
+  assert.ok(names.includes('Lining (Kurta with Trousers)'), names.join(' | '))
+  assert.ok(names.includes('Piping (Kurta with Trousers)'), names.join(' | '))
+  assert.ok(!names.some(name => /add-ons$/.test(name)), names.join(' | '))
+  assert.deepEqual(labels.resolveAddonNames('Kurta with Trousers', 450, '', prices), ['Lining', 'Padding'])
+  assert.deepEqual(labels.resolveAddonNames('Kurta with Trousers', 123, '', prices), [])
+})

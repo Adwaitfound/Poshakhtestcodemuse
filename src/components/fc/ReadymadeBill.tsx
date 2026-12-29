@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { billItemLabel, billWhatsAppMessage, combineBills, billWhatsAppRecipient, orderReceipt, type OfflineBill } from '@/lib/offline-bill'
+import { billItemLabel, billWhatsAppMessage, combineBills, billWhatsAppRecipient, orderReceipt, type AddonPriceList, type OfflineBill } from '@/lib/offline-bill'
 import { createOfflineBillJpeg, createOfflineBillPdf, printOfflineBill, saveOfflineBillImage, saveOfflineBillJpeg, saveOfflineBillPdf } from '@/lib/offline-bill-output'
 import { DrawingDialog, type DrawingCopy } from './MeasurementDrawing'
 import { orderTakenBy, tailoringFabricLabel } from '@/lib/drawing-copy-print'
@@ -16,6 +16,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const [combined, setCombined] = useState(false)
   const [linkedState, setLinkedState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [linkedRetry, setLinkedRetry] = useState(0)
+  const [addonPrices, setAddonPrices] = useState<AddonPriceList | undefined>(undefined)
   useEffect(() => {
     // Keep touch scrolling inside the bill overlay on mobile instead of
     // scrolling (or rubber-banding) the page behind it.
@@ -37,7 +38,10 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         const orders = Array.isArray(data.orders) ? data.orders : []
         // Tailoring bills store charges on garments, not receipt items: convert
         // them to service lines so the consolidated bill shows every charge.
-        const toReceipt = (bill: OfflineBill) => bill.items?.some(item => item.lineType) ? bill : orderReceipt(bill)
+        const prices = data.addonPrices && typeof data.addonPrices === 'object' ? data.addonPrices as AddonPriceList : undefined
+        setAddonPrices(prices)
+        const toReceipt = (bill: OfflineBill) => bill.garments?.length || (bill as { garmentType?: string }).garmentType
+          ? orderReceipt({ ...bill, items: (bill.items || []).filter(item => !item.lineType) }, prices) : bill
         setLinkedBills(orders.map(toReceipt))
         setCandidateBills((Array.isArray(data.candidates) ? data.candidates : []).map(toReceipt))
         setPickedIds([])
@@ -51,10 +55,15 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const extraBills = [...linkedBills, ...pickedBills]
   const combinedBill = useMemo(() => {
     if (!extraBills.length) return null
-    try { return combineBills([savedBill.items?.some(item => item.lineType) ? savedBill : orderReceipt(savedBill), ...extraBills]) } catch { return null }
+    try { return combineBills([savedBill.garments?.length ? orderReceipt({ ...savedBill, items: (savedBill.items || []).filter(item => !item.lineType) }, addonPrices) : savedBill, ...extraBills]) } catch { return null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedBill, linkedBills, candidateBills, pickedIds])
-  const order = combined && combinedBill ? combinedBill : savedBill
+  }, [savedBill, linkedBills, candidateBills, pickedIds, addonPrices])
+  // Re-derive the opened bill once the price list arrives so unnamed
+  // add-on charges print with the actual add-on name.
+  const ownBill = useMemo(() => addonPrices && savedBill.garments?.some(garment => Number(garment.addonCharges) > 0 && !garment.addons?.length)
+    ? orderReceipt({ ...savedBill, items: (savedBill.items || []).filter(item => !item.lineType) }, addonPrices) : savedBill,
+  [savedBill, addonPrices])
+  const order = combined && combinedBill ? combinedBill : ownBill
   const pounds = ukRate(order) ? billMoney(order) : null
   const money = (value: number) => pounds ? pounds(Number(value)) : Number(value).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })
   const paper = useRef<HTMLElement | null>(null)

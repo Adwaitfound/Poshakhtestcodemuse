@@ -194,6 +194,50 @@ export function billItemLabel(item: OfflineBillItem) {
     : `Unresolved item (${item.barcodes?.join(', ') || item.productId || item.stockId || 'missing reference'})`
 }
 
+
+export type AddonPriceList = Record<string, { addons?: Record<string, number> } | undefined>
+
+/**
+ * Names for a tailoring add-on charge when staff typed the amount without
+ * ticking the named add-on(s), so the saved garment has charges but no names
+ * (e.g. BR-R-000201: "Kurta with Trousers add-ons ₹450"). Look the amount up
+ * in the saved price list for that garment type: an exact, unambiguous
+ * combination of priced add-ons names the line. Design instructions naming
+ * priced add-ons break ties. Returns [] when nothing matches exactly, so a
+ * name is never invented.
+ */
+export function resolveAddonNames(type: string | undefined, charge: number, instructions: string | undefined, prices?: AddonPriceList): string[] {
+  if (!(charge > 0)) return []
+  const config = type && prices ? prices[type] || prices[Object.keys(prices).find(name => name.trim().toLowerCase() === type.trim().toLowerCase()) || ''] : undefined
+  const entries = Object.entries(config?.addons || {}).filter(([, price]) => Number(price) > 0)
+  const notes = ` ${String(instructions || '').toLowerCase()} `
+  const mentioned = (name: string) => notes.includes(name.toLowerCase())
+  if (entries.length) {
+    const exact: string[][] = []
+    for (let mask = 1; mask < (1 << entries.length); mask++) {
+      const picked = entries.filter((_, index) => mask & (1 << index))
+      if (Math.abs(picked.reduce((sum, [, price]) => sum + Number(price), 0) - charge) < 0.01) exact.push(picked.map(([name]) => name))
+    }
+    if (exact.length === 1) return exact[0]
+    const fromNotes = exact.filter(names => names.every(mentioned))
+    if (fromNotes.length === 1) return fromNotes[0]
+    const named = entries.filter(([name]) => mentioned(name))
+    if (named.length && Math.abs(named.reduce((sum, [, price]) => sum + Number(price), 0) - charge) < 0.01) return named.map(([name]) => name)
+  }
+  // No price match: use add-on words staff wrote in the design notes.
+  const known = ['Lining', 'Piping', 'Padding', 'Pockets', 'Buttons', 'Beads', 'Embroidery', 'Lace', 'Tassels', 'Zip', 'Hooks', 'Fall', 'Pico', 'Collar', 'Cuffs', 'Slits', 'Gathering', 'Pleats']
+  return known.filter(mentioned)
+}
+
+/** Fill in missing garment add-on names from the price list / design notes. */
+export function withResolvedAddonNames<T extends { garments?: BillGarment[]; addons?: string[]; addonCharges?: number | string; garmentType?: string; instructions?: string }>(order: T, prices?: AddonPriceList): T {
+  const garments = (order.garments || []).map(garment => garment.addons?.length || !(Number(garment.addonCharges) > 0) ? garment
+    : { ...garment, addons: resolveAddonNames(garment.type, Number(garment.addonCharges), garment.instructions, prices) })
+  const addons = order.addons?.length || !(Number(order.addonCharges) > 0) ? order.addons
+    : resolveAddonNames(order.garmentType, Number(order.addonCharges), order.instructions, prices)
+  return { ...order, garments, ...(addons ? { addons } : {}) }
+}
+
 interface OrderCharges {
   serviceCharge?: number | string
   addonCharges?: number | string
@@ -208,7 +252,10 @@ export function orderReceipt(order: Omit<OfflineBill, 'items'> & OrderCharges & 
   garmentType?: string
   unifiedCheckout?: boolean
   garments?: BillGarment[]
-}): OfflineBill {
+  instructions?: string
+}, prices?: AddonPriceList): OfflineBill {
+  const resolved = withResolvedAddonNames(order, prices)
+  order = { ...order, garments: resolved.garments, addons: resolved.addons }
   const garments = order.garments || []
   // Older saved bills stored lines like "Blouse add-ons: Lining" or "Add-ons";
   // show the actual add-on name instead when the bill is reopened/printed.
