@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createUuid } from '@/lib/create-uuid'
 import { indiaDate, orderBusinessDate, validateOrderDate } from '@/lib/offline-order-dates'
 import { fabricSelling } from '@/lib/label-pricing'
@@ -947,7 +948,9 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
     {!(editOrder && preserveDiscount) && <DiscountCheckout compact={compactCheckout} simplified={tailoringOnly || productFlow || legacyEdit} order={discountOrder} canManual={canManualDiscount} manualLimit={manualDiscountLimit} value={discount} onChange={setDiscount} />}
   </>
   const paymentSummary = <dl className="checkout-payment-summary grid grid-cols-3 gap-2 text-xs"><div className="min-w-0 rounded-xl border border-lime-700 bg-lime-950/30 p-2 sm:p-3"><dt className="text-emerald-200">Bill total</dt><dd className="mt-1 break-words text-sm font-bold sm:text-base">{money(total)}</dd></div><div className="min-w-0 rounded-xl border border-emerald-800 bg-gray-950 p-2 sm:p-3"><dt className="text-emerald-200">{editOrder ? 'Already paid' : 'Paid now'}</dt><dd className="mt-1 break-words text-sm font-bold sm:text-base">{money(paid)}</dd></div><div className="min-w-0 rounded-xl border border-emerald-800 bg-gray-950 p-2 sm:p-3"><dt className="text-emerald-200">Balance after payment</dt><dd className="mt-1 break-words text-sm font-bold text-lime-200 sm:text-base">{money(Math.max(0, total - paid - (Number.isFinite(paymentNow) && paymentNow > 0 ? paymentNow : 0)))}</dd></div></dl>
-  return <div role="dialog" aria-modal="true" aria-label={editOrder ? 'Edit saved order' : 'New bill or stitching order'} className="d-checkout-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4">
+  // Portal to body for the same reason as NewBillSheet: transformed page
+  // sections would trap this fixed checkout below the viewport.
+  return createPortal(<div role="dialog" aria-modal="true" aria-label={editOrder ? 'Edit saved order' : 'New bill or stitching order'} className="d-checkout-backdrop fixed inset-0 z-[80] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4">
     <div className={`d-checkout-sheet flex h-[96dvh] w-full max-w-5xl flex-col overflow-hidden border text-white sm:h-[calc(100dvh-2rem)] ${compactCheckout ? `checkout-reference checkout-compact ${tailoringOnly || legacyEdit ? 'tailoring-checkout' : productFlow ? `product-flow${step === 0 ? ' product-customer-step' : step === 1 ? ' product-products-step' : ''}` : ''}${billPaymentLayout ? ' bill-payment-step' : ''} border-white/15 bg-[#0a0a0a] rounded-t-[2rem] sm:rounded-[2rem]` : 'border-white/15 bg-[#0a0a0a] rounded-t-[2rem] sm:rounded-[2rem]'}`}>
       <div className="d-sheet-handle" aria-hidden="true" /><header className="d-checkout-head flex shrink-0 items-center justify-between gap-3 px-5 pb-3 pt-1"><div className="checkout-heading"><p className="d-checkout-eyebrow">{storeId === 'fc' ? 'FC Road' : storeId === 'br' ? 'Baner' : storeId.toUpperCase()} · {consolidated ? 'Consolidated bill' : 'Offline store'}</p><h2 className="d-checkout-title">{editOrder ? `Edit ${editOrder.orderNumber}` : consolidated && productOnly ? 'Product + Tailoring' : tailoringOnly ? 'New tailoring' : productOnly ? 'New product bill' : 'New bill'}</h2>{tailoringOnly && <p className="mt-1 text-xs text-white/60">{customerName || 'Choose your customer'}{phone ? ` · ${phone}` : ''}</p>}</div>{compactCheckout && draftActions}<button type="button" disabled={busy || photoBusy || scanning} className={button} onClick={closeCheckout}>Close</button></header>
       {!compactCheckout && draftActions}
@@ -1158,5 +1161,5 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
       <BarcodeScanListener enabled={!tailoringOnly && !busy && !photoBusy && !camera && !batchScanning && !saved} onScan={code => void scan(code)} />
       {bill && <ReadymadeBill order={bill} onClose={() => setBill(null)} />}
     </div>
-  </div>
+  </div>, document.body)
 }

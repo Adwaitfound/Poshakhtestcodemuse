@@ -803,7 +803,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
             </div>
           )}
           <div className="d-hero-buttons">
-            <button type="button" className="d-cta" onClick={() => setActiveTab('orders')}>+ New bill</button>
+            {activeTab !== 'orders' && <button type="button" className="d-cta" onClick={() => setActiveTab('orders')}>+ New bill</button>}
             <button type="button" onClick={() => setActiveTab('fabrics')}>Stock</button>
             <a href="/scan">Scan</a>
           </div>

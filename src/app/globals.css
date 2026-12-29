@@ -2539,7 +2539,7 @@ html, body { overflow-x: clip; }
    tailoring / consolidated. Checkout itself is a bottom sheet too. */
 .d-new-bill-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;margin:0 0 14px;border:0;border-radius:999px;background:#cef17b;color:#102b0d;font:inherit;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 16px 34px -14px rgba(206,241,123,.55)}
 .d-sheet-handle{width:44px;height:5px;border-radius:999px;background:rgba(255,255,255,.28);margin:10px auto 4px;flex:0 0 auto}
-.d-bill-sheet-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);animation:backdrop-enter 220ms ease-out}
+.d-bill-sheet-backdrop{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);animation:backdrop-enter 220ms ease-out}
 .d-bill-sheet{width:100%;max-width:520px;max-height:92dvh;overflow-y:auto;overscroll-contain:contain;background:#101010;color:#fff;border:1px solid rgba(255,255,255,.14);border-bottom:0;border-radius:32px 32px 0 0;padding:6px 20px calc(20px + env(safe-area-inset-bottom));animation:d-sheet-up 380ms cubic-bezier(.22,1,.36,1) both}
 @keyframes d-sheet-up{from{transform:translateY(48px);opacity:.4}to{transform:translateY(0);opacity:1}}
 @media (prefers-reduced-motion:reduce){.d-bill-sheet,.d-checkout-sheet{animation:none}}

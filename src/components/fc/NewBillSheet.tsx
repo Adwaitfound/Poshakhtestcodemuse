@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, Scissors, Search, ShoppingBag, Sparkles, X } from 'lucide-react'
 import type { CheckoutCustomer } from '@/lib/unified-checkout'
 
@@ -23,6 +24,12 @@ export default function NewBillSheet({ customers, storeId, onClose, onStart }: {
   const [customer, setCustomer] = useState<CheckoutCustomer | undefined>()
   const touchY = useRef<number | null>(null)
 
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [])
+
   const matches = useMemo(() => {
     const search = query.trim().toLowerCase()
     if (!search || customer) return []
@@ -31,7 +38,10 @@ export default function NewBillSheet({ customers, storeId, onClose, onStart }: {
       .slice(0, 6)
   }, [customers, query, customer])
 
-  return <div role="dialog" aria-modal="true" aria-label="New bill" className="d-bill-sheet-backdrop" onClick={onClose}>
+  // Portal to body: page sections use a rise-in transform animation, which
+  // would otherwise trap this fixed sheet inside the tall page (dim overlay
+  // visible, sheet itself below the viewport).
+  return createPortal(<div role="dialog" aria-modal="true" aria-label="New bill" className="d-bill-sheet-backdrop" onClick={onClose}>
     <div className="d-bill-sheet" onClick={event => event.stopPropagation()}
       onTouchStart={event => { touchY.current = event.touches[0].clientY }}
       onTouchEnd={event => {
@@ -86,5 +96,5 @@ export default function NewBillSheet({ customers, storeId, onClose, onStart }: {
       </button>
       <p className="d-bill-sheet-note d-bill-sheet-foot">Swipe down to close. Nothing is saved until you complete payment.</p>
     </div>
-  </div>
+  </div>, document.body)
 }
