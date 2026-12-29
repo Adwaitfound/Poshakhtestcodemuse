@@ -740,13 +740,13 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-black pb-24 text-white">
+    <div className="d-offline min-h-screen pb-28" data-tab={activeTab} data-store={offlineStoreId}>
       <div className="sticky top-0 z-40">
-      <header className="border-b border-emerald-900 bg-gradient-to-r from-emerald-pine to-emerald-800 shadow-lg">
+      <header className="d-topbar">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-3 py-3 sm:px-6">
           <img src="/poshakh-logo.png" alt="Poshakh" className="h-9 w-9 shrink-0 rounded-xl bg-white p-0.5" />
           <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
-            <p className="truncate text-sm font-extrabold text-white sm:text-base">Master Offline</p>
+            <p className="d-brand truncate">Poshakh Stores</p>
                 <p className="text-[11px] text-emerald-100">{offlineStoreId === 'fc' ? 'Poshakh FC' : 'Poshakh BR'} · {storeLoading ? 'Loading stock…' : `${fcFabrics.length} stock items`}</p>
           </div>
           {access.teamRole && access.allowedStores.length > 1 && (
@@ -773,7 +773,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
         {(orderAlertError || orderAlertDeliveryError) && <p role="alert" className="mx-auto max-w-7xl px-3 py-2 text-sm text-amber-200">{orderAlertError || orderAlertDeliveryError}</p>}
       </header>
 
-      <nav aria-label="PoshakhFC sections" className="border-b border-emerald-900/70 bg-black/95 px-2 py-2 backdrop-blur">
+      <nav aria-label="PoshakhFC sections" className="d-offline-tabs px-2 py-2">
         <div className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto p-1 sm:flex-wrap">
         {[
           ...TABS.filter(tab => (access.isAdmin || tab.id !== 'tailor-floor') && (access.canSeeMoney || !['finance', 'prices', 'discounts'].includes(tab.id))
@@ -805,7 +805,27 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       </nav>
       </div>
 
-      <main className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
+      <main className="d-main mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6" data-tab={activeTab}>
+      <section className="d-store-hero">
+        <div>
+          <p className="d-eyebrow">Offline store · {storeLoading ? 'Loading stock…' : `${fcFabrics.length} stock items`}</p>
+          <h1>{offlineStoreId === 'fc' ? 'FC Road' : 'Baner'}</h1>
+          <p>{activeTab === 'dashboard' ? 'Sales, trials, balance pending and what needs you.' : activeTab === 'fabrics' ? 'Store inventory with images — search, filter, tap a card.' : activeTab === 'orders' ? 'Bills and tailoring orders for this store.' : 'Same store data, new layout.'}</p>
+        </div>
+        <div className="d-store-actions">
+          {!(access.teamRole && access.allowedStores.length < 2) && (
+            <div className="d-segmented" role="tablist" aria-label="Choose store">
+              <button type="button" role="tab" aria-selected={offlineStoreId === 'fc'} className={offlineStoreId === 'fc' ? 'd-seg-active' : ''} onClick={() => switchStore('fc')}>FC Road</button>
+              <button type="button" role="tab" aria-selected={offlineStoreId === 'br'} className={offlineStoreId === 'br' ? 'd-seg-active' : ''} onClick={() => switchStore('br')}>Baner</button>
+            </div>
+          )}
+          <div className="d-hero-buttons">
+            <button type="button" className="d-cta" onClick={() => setActiveTab('orders')}>+ New bill</button>
+            <button type="button" onClick={() => setActiveTab('fabrics')}>Stock</button>
+            <a href="/scan">Scan</a>
+          </div>
+        </div>
+      </section>
       {activeTab === 'fabrics' && <IncomingTransfers storeId={offlineStoreId} onReceived={() => void loadAll(true, offlineStoreId, true)} />}
       {activeTab === 'tailor-floor' && access.isAdmin && <>
         <TailoringQueue key={`floor-${offlineStoreId}`} storeId={offlineStoreId} orders={orders} floor={{ isAdmin: access.isAdmin, revision: floorRevision }} onOpen={order => setFloorOrder({ id: order.id })} />
@@ -958,6 +978,12 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
         </>
       )}
       </main>
+      <nav aria-label="Store navigation" className="d-mobile-nav lg:hidden">
+        {([['dashboard','Home'],['orders','Orders'],['tailor-floor','Tailor'],['customers','Customers'],['fabrics','Stock']] as const).filter(([id]) => id !== 'tailor-floor' || access.isAdmin).filter(([id]) => id !== 'customers' || access.canBrowseCustomers).map(([id,label]) => (
+          <button key={id} type="button" onClick={() => setActiveTab(id)} className={activeTab === id ? 'd-nav-active' : ''}><span>{label}</span></button>
+        ))}
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><span>More</span></button>
+      </nav>
       <NewOrderToasts alerts={orderAlerts} showMoney={access.canSeeMoney} onOpen={order => openAlertRef.current(order)} onDismiss={dismissAlert} />
       {customerBill && access.canBrowseCustomers && <UnifiedCheckout key={`customer-${customerBill.customer.id}-${customerBill.kind}-${customerBill.relatedOrder?.id || ''}`} billKind={customerBill.kind} initialCustomer={customerBill.customer} relatedProductOrder={customerBill.relatedOrder} productOrders={orders} stock={fcFabrics} customers={customers} prices={prices} storeId={offlineStoreId} canManualDiscount={access.canManualDiscount} manualDiscountLimit={access.manualDiscountLimit} onClose={() => setCustomerBill(null)} onSaved={async () => { await loadAll(true, offlineStoreId, true) }} onAddTailoring={order => setCustomerBill({ kind: 'tailoring', customer: { ...customerBill.customer, id: order.customerId || customerBill.customer.id }, relatedOrder: order })} />}
     </div>
