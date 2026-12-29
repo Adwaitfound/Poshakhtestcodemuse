@@ -2471,3 +2471,65 @@ body.d-ui { background:#0a0a0a !important; color:#fff; }
   .d-topbar>div{max-width:430px;margin:0 auto;padding:16px 18px 4px !important}
   .d-offline-tabs>div{max-width:430px;margin:0 auto;padding-inline:18px !important}
 }
+
+/* ===== Overlap fix: single shell, no legacy layers =====
+   One static top bar (never sticky over content), mode chips under the
+   hero title, one floating nav, one Scan FAB. Legacy dark/pastel cards
+   inside main become white stacked cards; nothing floats except nav,
+   Scan FAB, active batch panel and modals. */
+html, body { overflow-x: clip; }
+.d-shell, .d-offline { overflow-x: clip; }
+.d-topbar { position: static !important; }
+.d-topbar-row { display:flex; flex-wrap:nowrap; align-items:center; gap:10px; max-width:80rem; margin:0 auto; padding:16px 18px 4px; }
+.d-brand-wrap { min-width:0; flex:1 1 auto; }
+.d-brand-wrap .d-brand { display:inline-block; vertical-align:middle; margin-right:8px; }
+.d-brand-wrap p:last-child { color:rgba(255,255,255,.55) !important; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.d-topbar-actions { display:flex; align-items:center; gap:6px; margin-left:auto; flex:0 0 auto; }
+.d-topbar button, .d-topbar a { background:rgba(255,255,255,.08) !important; color:#fff !important; border:1px solid rgba(255,255,255,.16) !important; box-shadow:none !important; border-radius:999px !important; }
+.d-topbar button:hover, .d-topbar a:hover { background:rgba(255,255,255,.16) !important; }
+.d-topbar .d-live-badge { flex:0 0 auto; }
+@media (max-width:767px){
+  .d-topbar-row{max-width:430px;padding:16px 18px 2px}
+  .d-topbar .d-brand{font-size:26px}
+  .d-live-badge{font-size:9px;padding:6px 8px}
+  .d-topbar-actions button, .d-topbar-actions a{height:36px !important;width:36px !important;padding:0 !important;justify-content:center}
+  .d-topbar-actions .hidden{display:none !important}
+}
+/* Mode chips: one row under the hero title, approved style */
+.d-mode-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 2px 12px;margin:0 -2px}
+.d-mode-chips::-webkit-scrollbar{display:none}
+.d-mode-chips button,.d-mode-chips a{flex:0 0 auto;display:inline-flex;align-items:center;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:11px 16px;font-size:13px;font-weight:700;text-decoration:none;box-shadow:none}
+.d-mode-chips button[aria-pressed="true"]{background:#cef17b;color:#102b0d;border-color:#cef17b}
+/* Offline section chips: single scrolling row, never sticky */
+.d-offline-tabs{position:static !important;background:#0a0a0a !important}
+.d-offline-tabs>div{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.d-offline-tabs>div::-webkit-scrollbar{display:none}
+@media (min-width:1024px){.d-offline-tabs>div{flex-wrap:wrap}}
+/* Legacy cards inside main -> white stacked cards (dark + pastel) */
+.d-main [class*="bg-emerald-9"],.d-main [class*="bg-green-9"],.d-main [class*="bg-teal-9"],
+.d-main [class*="bg-red-9"],.d-main [class*="bg-amber-9"],.d-main [class*="bg-orange-9"],
+.d-main [class*="bg-purple-9"],.d-main [class*="bg-indigo-9"],.d-main [class*="bg-sky-9"],
+.d-main [class*="bg-rose-9"],.d-main [class*="bg-fuchsia-9"],.d-main [class*="bg-blue-9"],
+.d-main [class*="bg-yellow-9"],.d-main [class*="bg-pink-9"]{
+  background:#fff !important;color:#16211b !important;border-color:rgba(16,23,19,.08) !important;
+  box-shadow:0 18px 40px -22px rgba(0,0,0,.55)}
+.d-main :is([class*="from-fuchsia-50"],[class*="from-emerald-50"],[class*="from-amber-50"],
+[class*="from-green-50"],[class*="from-red-50"],[class*="from-sky-50"],[class*="from-purple-50"],
+[class*="from-orange-50"],[class*="from-teal-50"],[class*="from-lime-50"],[class*="from-rose-50"],
+[class*="from-indigo-50"],[class*="from-yellow-50"],[class*="from-pink-50"],[class*="from-blue-50"],
+[class*="from-gray-50"],[class*="from-cyan-50"],[class*="from-violet-50"]){
+  background-image:none !important;background-color:#fff !important;color:#16211b !important;
+  box-shadow:0 18px 40px -22px rgba(0,0,0,.55)}
+/* Headings readable: dark inside white cards, white only for hero/section */
+.d-main :is(h1,h2,h3,h4){color:#16211b}
+.d-main .d-tab-hero h1,.d-main .d-store-hero h1{color:#fff}
+.d-main>h3{color:#fff}
+/* No inner sticky bars covering content; wide tables scroll in place */
+.d-main .sticky{top:0 !important}
+.d-main table{max-width:100%}
+.d-main img{max-width:100%}
+/* Clearance so floating nav + Scan FAB never cover last card */
+@media (max-width:767px){
+  .d-main{padding-bottom:140px !important}
+  .d-scan-fab{bottom:96px;right:18px;padding:13px 16px}
+}

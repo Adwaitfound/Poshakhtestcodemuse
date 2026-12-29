@@ -528,7 +528,7 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
             {/* Main Balance Card */}
             <div className="mb-6 d-stack">
                 <div className="d-hero bg-gradient-to-br from-[#E4F9A8] via-lime-glow to-[#B9E86B] p-4 md:p-8 rounded-[28px] shadow-[0_20px_50px_-12px_rgba(206,241,123,0.35)] ring-1 ring-white/40 relative overflow-hidden w-full">
-                    <div className="grid grid-cols-2 md:grid-cols-2 gap-2 md:gap-8">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-8">
                         <div>
                             <p className="text-[9px] md:text-xs text-emerald-pine mb-1 md:mb-3 font-medium uppercase tracking-wider">Your Total Revenue</p>
                             {userRole === 'admin' ? (
@@ -538,7 +538,7 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
                             )}
                             <p className="text-[9px] md:text-base text-emerald-pine/80">{financialMetrics.totalSold} Orders</p>
                         </div>
-                        <div className="flex flex-col justify-end text-right">
+                        <div className="flex flex-col justify-end text-left md:text-right">
                             {userRole === 'admin' && (
                                 <>
                                     <p className="text-xl md:text-4xl font-bold text-emerald-pine mb-0 md:mb-2 leading-tight">₹{financialMetrics.netProfit.toLocaleString()}</p>

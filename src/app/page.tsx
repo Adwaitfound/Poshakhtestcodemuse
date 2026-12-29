@@ -52,10 +52,10 @@ function PurchaseAlerts({ onOpen }: { onOpen: () => void }) {
   }, [])
   if (!summary || (!summary.pendingCosts && !summary.overdueCount)) return null
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-950/40 p-3 text-sm text-amber-100">
+    <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-[28px] bg-white p-5 text-sm font-semibold text-neutral-900 shadow-[0_18px_40px_-22px_rgba(0,0,0,.6)]">
       {summary.pendingCosts > 0 && <span>🧾 <b>{summary.pendingCosts}</b> piece{summary.pendingCosts === 1 ? '' : 's'} added by staff need a purchase cost.</span>}
       {summary.overdueCount > 0 && <span>⏰ <b>{summary.overdueCount}</b> vendor invoice{summary.overdueCount === 1 ? ' is' : 's are'} overdue (₹{Math.round(summary.overdueAmount).toLocaleString('en-IN')}).</span>}
-      <button type="button" onClick={onOpen} className="ml-auto rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-black">Open Vendors</button>
+      <button type="button" onClick={onOpen} className="ml-auto rounded-full bg-[#cef17b] px-4 py-2 text-xs font-extrabold text-[#102b0d]">Open Vendors</button>
     </div>
   )
 }
@@ -537,80 +537,29 @@ export default function HomePage() {
     }
   }
 
+  const modeChips = userProfile.role === 'admin' ? (
+    <div className="d-mode-chips" role="group" aria-label="Store mode">
+      <button type="button" aria-pressed={storeMode === 'readymade'} onClick={() => switchStoreMode('readymade')}>Readymade</button>
+      <button type="button" aria-pressed={storeMode === 'poshakhfc'} title={MASTER_OFFLINE_PAUSED ? 'Master Offline is temporarily paused' : 'PoshakhFC Offline Store'} onClick={() => switchStoreMode('poshakhfc')}>PoshakhFC</button>
+      <button type="button" aria-pressed={storeMode === 'fba'} onClick={() => switchStoreMode('fba')}>FBA</button>
+      <a href="/ads" aria-disabled={tailorSavePending} onClick={event => { if (tailorSavePending) event.preventDefault() }}>Ads Command</a>
+    </div>
+  ) : null
+
   return (
     <>
     <div className="d-shell min-h-screen pb-28" data-store-mode={storeMode} data-tab={activeTab}>
       {/* Header */}
-      <header className="d-topbar sticky top-0 z-40">
-        <div className="px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3">
-          {/* Left: Menu button */}
-          <button
-            disabled={tailorSavePending}
-            onClick={() => setShowMobileMenu(p => !p)}
-            className="h-9 w-9 sm:h-10 sm:w-10 bg-lime-glow text-emerald-pine rounded-2xl flex lg:hidden items-center justify-center hover:bg-lime-glow/90 active:scale-95 transition-all shadow-lg shrink-0"
-            title="Menu"
-          >
-            <MenuIcon />
-          </button>
+      <header className="d-topbar">
+        <div className="d-topbar-row">
 
           {/* Brand: Poshakh logo */}
           <div className="flex items-center gap-2 shrink-0">
             <span className="d-brand">Poshakh</span>
             <span className="d-live-badge">LIVE · REAL DATA</span>
           </div>
-
-          {/* Center: Store Mode Toggle (admin only) */}
-          {userProfile.role === 'admin' && (
-            <div className="d-mode-chips flex items-center gap-2 shrink-0 overflow-x-auto">
-              <button
-                onClick={() => switchStoreMode('readymade')}
-                title="Readymade Store"
-                className={`flex items-center gap-1.5 rounded-xl font-bold transition-all px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs ${
-                  storeMode === 'readymade' ? 'bg-lime-glow text-emerald-pine shadow-md' : 'text-emerald-200 hover:text-white'
-                }`}
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                </svg>
-                <span className="hidden sm:inline">Readymade</span>
-              </button>
-              <button
-                onClick={() => switchStoreMode('poshakhfc')}
-                title={MASTER_OFFLINE_PAUSED ? 'Master Offline is temporarily paused' : 'PoshakhFC Offline Store'}
-                className={`flex items-center gap-1.5 rounded-xl font-bold transition-all px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs ${
-                  storeMode === 'poshakhfc' ? 'bg-sky-400 text-white shadow-md' : 'text-emerald-200 hover:text-white'
-                }`}
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-                <span className="hidden sm:inline">PoshakhFC</span>
-              </button>
-              <button
-                onClick={() => switchStoreMode('fba')}
-                title="Amazon FBA Inventory"
-                className={`flex items-center gap-1.5 rounded-xl font-bold transition-all px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs ${
-                  storeMode === 'fba' ? 'bg-orange-500 text-white shadow-md' : 'text-emerald-200 hover:text-white'
-                }`}
-              >
-                <span className="text-sm leading-none">🚚</span>
-                <span className="hidden sm:inline">FBA</span>
-              </button>
-            </div>
-          )}
-
           {/* Right: Action buttons + user info + logout */}
-          <div className="flex w-full lg:w-auto justify-end items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
-            {userProfile.role === 'admin' && (
-              <a
-                href="/ads"
-                aria-disabled={tailorSavePending}
-                onClick={event => { if (tailorSavePending) event.preventDefault() }}
-                className={`h-9 sm:h-10 rounded-2xl bg-lime-glow px-3 flex items-center text-xs font-bold text-emerald-pine ${tailorSavePending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-lime-glow/90'}`}
-              >
-                Ads Command
-              </a>
-            )}
+          <div className="d-topbar-actions">
             <button
               onClick={async () => {
                 try {
@@ -703,12 +652,13 @@ export default function HomePage() {
             {MASTER_OFFLINE_PAUSED ? <OfflineMaintenance onExit={() => switchStoreMode('readymade')} /> : <OfflineStoreLazy userProfile={userProfile as any} />}
           </React.Suspense>
         ) : userProfile.role === 'admin' && storeMode === 'fba' ? (
+          <><section className="d-tab-hero"><h1>FBA</h1>{modeChips}</section>
           <React.Suspense fallback={<div className="flex items-center justify-center min-h-[60vh] text-orange-400">Loading FBA Dashboard...</div>}>
             <FBADashboardLazy userProfile={userProfile as any} skuVariants={onlineSkuVariants} skuChannels={onlineSkuChannels} />
-          </React.Suspense>
+          </React.Suspense></>
         ) : (
           <>
-        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1><p>{h[1]}</p></section>) })()}
+        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1>{modeChips}<p>{h[1]}</p></section>) })()}
         {['admin', 'owner'].includes(userProfile.role) && !['vendors', 'tailor_floor'].includes(activeTab) && <PurchaseAlerts onOpen={() => setActiveTab('vendors')} />}
         <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading…</p>}>
         {activeTab === 'home' && (
@@ -825,12 +775,12 @@ export default function HomePage() {
 
       {/* Mobile Menu Drawer */}
       {showMobileMenu && storeMode === 'readymade' && (
-        <div className="fixed inset-0 z-30 lg:hidden">
+        <div className="fixed inset-0 z-[60] lg:hidden">
           <div
             className="absolute inset-0 bg-black/70"
             onClick={() => setShowMobileMenu(false)}
           />
-          <div className="absolute left-0 top-0 bottom-0 w-64 bg-gradient-to-b from-emerald-pine to-emerald-800 shadow-2xl overflow-y-auto pt-28">
+          <div className="absolute left-0 top-0 bottom-0 w-[280px] max-w-[85vw] bg-[#111] shadow-2xl overflow-y-auto pt-6 pb-28">
             <div className="px-4 py-4 space-y-2">
               {tabs.map(tab => {
                 const isActive = activeTab === tab.id
@@ -851,14 +801,13 @@ export default function HomePage() {
                   </button>
                 )
               })}
+              <button type="button" onClick={() => { if (batchMode) { setBatchMode(false); setBatchScannedOrders([]); setBatchScanPlatform('auto') } else { setBatchMode(true) } setShowMobileMenu(false) }} className="w-full flex items-center gap-3 px-4 py-3 rounded-full text-white/80 hover:bg-white/10 transition-all">
+                <span aria-hidden="true">#</span><span>{batchMode ? 'Stop Batch Scan' : 'Batch Scan'}</span>
+              </button>
               {!isStaffOnly && userProfile.role === 'admin' && (
                 <button
                   onClick={() => { setActiveTab('import'); setShowMobileMenu(false) }}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
-                    activeTab === 'import'
-                      ? 'bg-lime-glow text-emerald-pine font-bold shadow-lg'
-                      : 'text-white hover:bg-emerald-600'
-                  }`}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-full transition-all ${activeTab === 'import' ? 'bg-[#cef17b] text-[#102b0d] font-bold' : 'text-white/80 hover:bg-white/10'}`}
                 >
                   <TableIcon />
                   <span>Integrations</span>

@@ -741,28 +741,13 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
     <div className="d-offline min-h-screen pb-28" data-tab={activeTab} data-store={offlineStoreId}>
-      <div className="sticky top-0 z-40">
       <header className="d-topbar">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-3 py-3 sm:px-6">
-          <img src="/poshakh-logo.png" alt="Poshakh" className="h-9 w-9 shrink-0 rounded-xl bg-white p-0.5" />
-          <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
+        <div className="d-topbar-row">
+          <div className="d-brand-wrap">
             <p className="d-brand truncate">Poshakh</p><span className="d-live-badge">LIVE · REAL DATA</span>
                 <p className="text-[11px] text-emerald-100">{offlineStoreId === 'fc' ? 'Poshakh FC' : 'Poshakh BR'} · {storeLoading ? 'Loading stock…' : `${fcFabrics.length} stock items`}</p>
           </div>
-          {access.teamRole && access.allowedStores.length > 1 && (
-            <select aria-label="Offline store" value={offlineStoreId} onChange={event => switchStore(event.target.value === 'br' ? 'br' : 'fc')} className="min-h-10 max-w-44 rounded-lg border border-emerald-700 bg-emerald-950 px-2 text-xs font-bold text-white">
-              <option value="fc">Poshakh FC</option>
-              <option value="br">Poshakh BR</option>
-            </select>
-          )}
-          {access.teamRole && access.allowedStores.length < 2 ? (
-            <span className="rounded-full border border-lime-500/50 bg-emerald-950 px-3 py-1.5 text-xs font-bold text-lime-200">{userProfile?.name} · {access.teamRole === 'manager' ? 'Manager' : 'Staff'}</span>
-          ) : (
-          <select aria-label="Offline store" value={offlineStoreId} onChange={event => switchStore(event.target.value === 'br' ? 'br' : 'fc')} className="min-h-10 max-w-44 rounded-lg border border-emerald-700 bg-emerald-950 px-2 text-xs font-bold text-white">
-            <option value="fc">Poshakh FC</option>
-            <option value="br">Poshakh BR</option>
-          </select>
-          )}
+          {access.teamRole && access.allowedStores.length < 2 && <span className="rounded-full border border-lime-500/50 bg-emerald-950 px-3 py-1.5 text-xs font-bold text-lime-200">{userProfile?.name} · {access.teamRole === 'manager' ? 'Manager' : 'Staff'}</span>}
           {onOpenReadymades && <button type="button" onClick={onOpenReadymades} className="flex h-10 shrink-0 items-center justify-center rounded-xl border border-lime-500/50 px-3 text-xs font-bold text-lime-200 hover:bg-emerald-950/40">👗 Readymades</button>}
           <OrderAlertControls onSoundReady={() => setOrderAlertDeliveryError('')} />
           <a href="/scan" title="Universal scanner" aria-label="Universal scanner" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-700 text-emerald-100"><ScanLine className="h-5 w-5" /></a>
@@ -803,7 +788,6 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
         ))}
         </div>
       </nav>
-      </div>
 
       <main className="d-main mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6" data-tab={activeTab}>
       <section className="d-store-hero">

@@ -48,7 +48,7 @@ export default function BatchScanPanel({
         return (
             <button
                 onClick={onToggle}
-                className="fixed bottom-24 right-4 z-40 bg-purple-600 hover:bg-purple-700 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 transition-all active:scale-95"
+                className="fixed bottom-24 right-4 z-40 hidden lg:flex bg-[#141414] border border-white/15 hover:bg-black text-white px-4 py-3 rounded-full shadow-2xl items-center gap-2 transition-all active:scale-95"
             >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
@@ -59,13 +59,13 @@ export default function BatchScanPanel({
     }
 
     return (
-        <div className="fixed bottom-20 right-2 left-2 sm:left-auto sm:right-4 sm:w-96 z-40">
+        <div className="fixed bottom-28 right-3 left-3 sm:left-auto sm:right-4 sm:w-96 z-[55]">
             {/* Header */}
-            <div className="bg-purple-700 text-white rounded-t-2xl px-4 py-3 flex items-center justify-between shadow-2xl">
+            <div className="bg-[#141414] text-white rounded-t-[28px] border border-white/15 border-b-0 px-4 py-3 flex items-center justify-between shadow-2xl">
                 <div className="flex items-center gap-2">
                     <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse" />
                     <span className="font-bold text-sm">Batch Scan Mode</span>
-                    <span className="bg-purple-500 text-xs px-2 py-0.5 rounded-full font-mono">
+                    <span className="bg-white/10 text-xs px-2 py-0.5 rounded-full font-mono">
                         {scannedOrders.length} scanned
                     </span>
                 </div>
@@ -85,7 +85,7 @@ export default function BatchScanPanel({
             </div>
 
             {expanded && (
-                <div className="bg-gray-900 border border-purple-600 border-t-0 rounded-b-2xl shadow-2xl">
+                <div className="bg-[#141414] border border-white/15 border-t-0 rounded-b-[28px] shadow-2xl">
                     {/* Platform selector */}
                     <div className="px-4 py-2.5 border-b border-gray-700">
                         <p className="text-[10px] text-gray-500 uppercase font-bold mb-1.5">Platform (auto-detect or pick)</p>
