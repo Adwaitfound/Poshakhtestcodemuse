@@ -188,7 +188,7 @@ export default function HomePage() {
     if (userProfile?.role !== 'admin') return
     const idle = (window as any).requestIdleCallback as ((cb: () => void) => number) | undefined
     const preload = () => { void import('@/components/OfflineStore') }
-    if (idle) idle(preload); else { const t = setTimeout(preload, 1200); return () => clearTimeout(t) }
+    if (idle) idle.call(window, preload); else { const t = setTimeout(preload, 1200); return () => clearTimeout(t) }
   }, [userProfile?.role])
 
   const switchStoreMode = (mode: 'readymade' | 'poshakhfc' | 'fba') => {
@@ -197,9 +197,22 @@ export default function HomePage() {
       setStoreMode(mode)
       if (typeof window !== 'undefined') localStorage.setItem('poshakh-store-mode', mode)
     }
-    const startViewTransition = (document as any).startViewTransition as ((cb: () => void) => void) | undefined
-    if (startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      startViewTransition(() => flushSync(apply))
+    // Safari requires startViewTransition to be called on the Document
+    // instance itself — extracting it into a variable loses the receiver
+    // and throws "Can only call Document.startViewTransition on instances
+    // of Document", crashing the whole app. Always call it as a method of
+    // document, and fall back to a plain switch if anything goes wrong.
+    const doc = document as any
+    if (typeof doc.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      try {
+        const transition = doc.startViewTransition(() => flushSync(apply))
+        // Swallow skipped/aborted transitions so they never surface as errors.
+        transition?.ready?.catch?.(() => {})
+        transition?.finished?.catch?.(() => {})
+        transition?.updateCallbackDone?.catch?.(() => {})
+      } catch {
+        apply()
+      }
     } else apply()
   }
 
