@@ -17,6 +17,13 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const [linkedState, setLinkedState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [linkedRetry, setLinkedRetry] = useState(0)
   useEffect(() => {
+    // Keep touch scrolling inside the bill overlay on mobile instead of
+    // scrolling (or rubber-banding) the page behind it.
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previous }
+  }, [])
+  useEffect(() => {
     if (!savedBill.id || savedBill.status === 'Cancelled') return
     let active = true
     setLinkedState('loading')
@@ -133,7 +140,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   return createPortal(
     <div className="offline-bill-overlay" role="dialog" aria-modal="true" aria-label={`Bill ${order.orderNumber}`}>
       <style ref={styles}>{`
-        .offline-bill-overlay { position: fixed; inset: 0; z-index: 200; overflow-y: auto; background: rgba(3,20,15,.94); padding: 24px 12px; color: #183c30; font-family: Arial, sans-serif; }
+        .offline-bill-overlay { position: fixed; inset: 0; z-index: 200; height: 100dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; background: rgba(3,20,15,.94); padding: 24px 12px calc(24px + env(safe-area-inset-bottom)); color: #183c30; font-family: Arial, sans-serif; }
         .offline-bill-overlay * { box-sizing: border-box; }
         .offline-bill-actions { position: sticky; top: 0; z-index: 1; max-width: 640px; margin: 0 auto 16px; padding: 8px; background: #0a241b; border-radius: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
         .offline-bill-actions button { min-height: 44px; padding: 10px 16px; border: 1px solid #719083; border-radius: 8px; color: #faf7ef; background: transparent; cursor: pointer; font-size: 13px; }
@@ -183,6 +190,13 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         .offline-bill-contact a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
         .offline-bill-contact a:hover { text-decoration: underline; }
         .offline-bill-website-qr { display: block; width: 112px; height: 112px; margin: 16px auto 6px; background: white; }
+        @media (max-width: 700px) {
+          /* The actions panel is taller than half the phone screen; keeping it
+             sticky pinned it over the bill so scrolling never revealed the
+             receipt. Let it scroll away with the page on mobile. */
+          .offline-bill-overlay { padding: 12px 8px calc(16px + env(safe-area-inset-bottom)); }
+          .offline-bill-actions { position: static; }
+        }
         @media (max-width: 420px) {
           .offline-bill-paper { padding: 24px 18px; }
           .offline-bill-wordmark { font-size: 30px; }
@@ -230,6 +244,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
             <p style={{ margin: '8px 0 0' }}>Tailor copies omit price fields. Check handwriting and instructions for prices before sharing.</p>
           </> : <p>No saved drawing for this order yet.</p>}
         </section>}
+        <p className="offline-bill-output-message" style={{ textAlign: 'center', opacity: .85 }}>Scroll down to see the full bill ↓</p>
         {outputError && <p role="alert" className="offline-bill-output-message offline-bill-output-error">{outputError}</p>}
         {outputMessage && <p role="status" className="offline-bill-output-message">{outputMessage}</p>}
       </div>

@@ -197,6 +197,7 @@ export function billItemLabel(item: OfflineBillItem) {
 interface OrderCharges {
   serviceCharge?: number | string
   addonCharges?: number | string
+  addons?: string[]
   fabricRevenue?: number | string
   fabricMeters?: number | string
   fabricName?: string
@@ -208,8 +209,17 @@ export function orderReceipt(order: Omit<OfflineBill, 'items'> & OrderCharges & 
   unifiedCheckout?: boolean
   garments?: BillGarment[]
 }): OfflineBill {
-  const items = [...(order.items || [])]
   const garments = order.garments || []
+  // Older saved bills stored lines like "Blouse add-ons: Lining" or "Add-ons";
+  // show the actual add-on name instead when the bill is reopened/printed.
+  const knownAddons = [...garments.flatMap(garment => garment.addons || []), ...(order.addons || [])]
+  const items = (order.items || []).map(item => {
+    const name = item.itemName?.trim() || ''
+    const named = name.match(/^(.*?)\s*add-?ons?:\s*(.+)$/i)
+    if (named) return { ...item, itemName: named[1] ? `${named[2]} (${named[1]})` : named[2] }
+    if (/^add-?ons?$/i.test(name) && knownAddons.length) return { ...item, itemName: Array.from(new Set(knownAddons)).join(', ') }
+    return item
+  })
   const service = (name: string, amount: number) => {
     if (amount > 0) items.push({ itemName: name, qty: 1, price: amount, lineType: 'service' })
   }
@@ -223,12 +233,13 @@ export function orderReceipt(order: Omit<OfflineBill, 'items'> & OrderCharges & 
   if (garments.length) {
     for (const garment of garments) {
       service(`${garment.type || 'Stitching'}${order.unifiedCheckout && Number(garment.quantity) > 1 ? ` × ${garment.quantity} (total)` : ''}`, Number(garment.serviceCharge || 0))
-      service(`${garment.type || 'Garment'} add-ons${garment.addons?.length ? `: ${garment.addons.join(', ')}` : ''}`, Number(garment.addonCharges || 0))
+      // Show the actual add-on name(s) on the bill, not a generic "Add-ons".
+      service(garment.addons?.length ? `${garment.addons.join(', ')}${garment.type ? ` (${garment.type})` : ''}` : `${garment.type || 'Garment'} add-ons`, Number(garment.addonCharges || 0))
       fabric(`Fabric: ${garment.fabricName || garment.type || 'Fabric'}`, Number(garment.fabricMeters || 0), Number(garment.fabricRevenue || 0))
     }
   } else {
     service(order.garmentType || 'Stitching', Number(order.serviceCharge || 0))
-    service('Add-ons', Number(order.addonCharges || 0))
+    service(order.addons?.length ? `${order.addons.join(', ')}${order.garmentType ? ` (${order.garmentType})` : ''}` : 'Add-ons', Number(order.addonCharges || 0))
   }
   if (!garments.some(garment => Number(garment.fabricRevenue || 0) > 0)) {
     fabric(`Fabric: ${order.fabricName || 'Fabric'}`, Number(order.fabricMeters || 0), Number(order.fabricRevenue || 0))
