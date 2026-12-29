@@ -515,439 +515,334 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
     }, [financialViewMode, monthAdSpend, allTimeAdSpend, financialMetrics.totalRevenue])
 
     return (
-        <>
-            {userRole === 'admin' && (
-                <div className="flex justify-end mb-6">
-                    <div className="bg-transparent p-1 rounded-3xl flex text-xs font-bold shadow-sm border-3 border-lime-glow">
-                        <button onClick={() => setFinancialViewMode('all')} className={`px-5 py-2 rounded-2xl transition-all font-semibold ${financialViewMode === 'all' ? 'bg-emerald-pine text-lime-glow shadow-lg' : 'text-emerald-pine/60 hover:text-emerald-pine'}`}>All Time</button>
-                        <button onClick={() => setFinancialViewMode('month')} className={`px-5 py-2 rounded-2xl transition-all font-semibold ${financialViewMode === 'month' ? 'bg-emerald-pine text-lime-glow shadow-lg' : 'text-emerald-pine/60 hover:text-emerald-pine'}`}>This Month</button>
+        <div className="ph-home -mx-4 -my-4 min-h-[calc(100vh-8rem)] bg-white px-4 py-6 text-[#0a0a0a] sm:-mx-6 sm:-my-6 sm:px-6 sm:py-8">
+            <style>{`
+                .ph-home{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+                .ph-rise{animation:ph-rise .55s cubic-bezier(.22,1,.36,1) both}
+                @keyframes ph-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+                .ph-bar{transition:width .9s cubic-bezier(.22,1,.36,1)}
+                .ph-press{transition:transform .15s ease}
+                .ph-press:active{transform:scale(.98)}
+                @media (prefers-reduced-motion:reduce){.ph-rise{animation:none}.ph-bar{transition:none}}
+            `}</style>
+            <div className="mx-auto w-full max-w-5xl">
+                {/* Header + view toggle */}
+                <div className="ph-rise mb-7 flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#084734]">Poshakh · Online</p>
+                        <h2 className="mt-1 text-4xl font-bold tracking-tight sm:text-5xl">Dashboard</h2>
                     </div>
-                </div>
-            )}
-
-            {/* Main Balance Card */}
-            <div className="mb-6">
-                <div className="bg-lime-glow p-3 md:p-8 rounded-3xl shadow-xl relative overflow-hidden w-full">
-                    <div className="grid grid-cols-2 md:grid-cols-2 gap-2 md:gap-8">
-                        <div>
-                            <p className="text-[9px] md:text-xs text-emerald-pine mb-1 md:mb-3 font-medium uppercase tracking-wider">Your Total Revenue</p>
-                            {userRole === 'admin' ? (
-                                <h3 className="text-xl md:text-5xl font-bold mb-0.5 md:mb-4 text-emerald-pine line-clamp-2 leading-tight">₹{parseInt(financialMetrics.totalRevenue).toLocaleString()}</h3>
-                            ) : (
-                                <h3 className="text-xl md:text-5xl font-bold mb-0.5 md:mb-4 text-emerald-pine leading-tight">{financialMetrics.totalSold}</h3>
-                            )}
-                            <p className="text-[9px] md:text-base text-emerald-pine/80">{financialMetrics.totalSold} Orders</p>
+                    {userRole === 'admin' && (
+                        <div className="flex rounded-full bg-black/[0.06] p-1 text-[13px] font-semibold" role="tablist" aria-label="Financial view">
+                            <button onClick={() => setFinancialViewMode('all')} className={`ph-press rounded-full px-5 py-2 transition ${financialViewMode === 'all' ? 'bg-black text-white shadow' : 'text-black/50'}`}>All Time</button>
+                            <button onClick={() => setFinancialViewMode('month')} className={`ph-press rounded-full px-5 py-2 transition ${financialViewMode === 'month' ? 'bg-black text-white shadow' : 'text-black/50'}`}>This Month</button>
                         </div>
-                        <div className="flex flex-col justify-end text-right">
-                            {userRole === 'admin' && (
+                    )}
+                </div>
+
+                {/* Hero: revenue + net profit (same figures as before) */}
+                <section className="ph-rise mb-8" style={{ animationDelay: '40ms' }}>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Your Total Revenue{userRole === 'admin' ? (financialViewMode === 'month' ? ' · This Month' : ' · All Time') : ''}</p>
+                    {userRole === 'admin' ? (
+                        <h3 className="mt-2 text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-7xl">₹{parseInt(financialMetrics.totalRevenue).toLocaleString('en-IN')}</h3>
+                    ) : (
+                        <h3 className="mt-2 text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-7xl">{financialMetrics.totalSold}</h3>
+                    )}
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#cef17b] px-3 py-1 text-[13px] font-bold text-[#084734]">{financialMetrics.totalSold} orders</span>
+                        {userRole === 'admin' && (
+                            <span className="rounded-full bg-black/[0.06] px-3 py-1 text-[13px] font-semibold text-black/70">
+                                Net profit <span className={`font-bold tabular-nums ${financialMetrics.netProfit >= 0 ? 'text-[#084734]' : 'text-black'}`}>₹{financialMetrics.netProfit.toLocaleString('en-IN')}</span> ({financialMetrics.profitMargin}%) · after ads
+                            </span>
+                        )}
+                    </div>
+                    {userRole === 'admin' && (
+                        <p className="mt-3 text-[13px] text-black/45">Ads deducted: ₹{Math.round(financialViewMode === 'month' ? monthAdSpend : allTimeAdSpend).toLocaleString('en-IN')}</p>
+                    )}
+                </section>
+
+                {/* Ads + ROAS + Top seller today */}
+                {userRole === 'admin' && (
+                    <section className="ph-rise mb-8 grid grid-cols-2 gap-3 md:grid-cols-3" style={{ animationDelay: '90ms' }}>
+                        <div className="rounded-[24px] border border-black/10 bg-white p-5">
+                            <div className="flex items-center gap-2 text-black/45"><Zap className="h-4 w-4 text-[#084734]" /><span className="text-[11px] font-bold uppercase tracking-[0.14em]">Ad Spend · {financialViewMode === 'month' ? 'Month' : 'All Time'}</span></div>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">₹{Math.round(adsRoas.spend).toLocaleString('en-IN')}</p>
+                            <p className="mt-1 text-[13px] text-black/45">Meta blended</p>
+                        </div>
+                        <div className="rounded-[24px] border border-black/10 bg-white p-5">
+                            <div className="flex items-center gap-2 text-black/45"><CheckCircle className="h-4 w-4 text-[#084734]" /><span className="text-[11px] font-bold uppercase tracking-[0.14em]">Blended ROAS</span></div>
+                            <p className={`mt-3 text-3xl font-bold tracking-tight tabular-nums ${adsRoas.roas >= 2 ? 'text-[#084734]' : 'text-black'}`}>{adsRoas.roas > 0 ? `${adsRoas.roas.toFixed(2)}x` : '—'}</p>
+                            <p className="mt-1 text-[13px] text-black/45">Revenue ÷ Ad spend{adsRoas.roas > 0 && adsRoas.roas < 2 ? ' · below 2.00 break-even' : ''}</p>
+                        </div>
+                        <div className="col-span-2 rounded-[24px] bg-[#084734] p-5 text-white md:col-span-1">
+                            <div className="flex items-center gap-2 text-white/60"><Package className="h-4 w-4 text-[#cef17b]" /><span className="text-[11px] font-bold uppercase tracking-[0.14em]">Top Seller Today</span></div>
+                            {todayTopProduct ? (
                                 <>
-                                    <p className="text-xl md:text-4xl font-bold text-emerald-pine mb-0 md:mb-2 leading-tight">₹{financialMetrics.netProfit.toLocaleString()}</p>
-                                    <p className="text-[9px] md:text-sm text-emerald-pine/80">Net Profit ({financialMetrics.profitMargin}%) · after ads</p>
-                                    <p className="text-[9px] md:text-[10px] text-emerald-pine/60 mt-0.5">Ads deducted: ₹{Math.round(financialViewMode === 'month' ? monthAdSpend : allTimeAdSpend).toLocaleString()}</p>
+                                    <p className="mt-3 truncate text-xl font-bold tracking-tight" title={todayTopProduct.name}>{todayTopProduct.name}</p>
+                                    <p className="mt-1 text-[13px] text-white/70">{todayTopProduct.qty} qty · ₹{Math.round(todayTopProduct.revenue).toLocaleString('en-IN')} · {todayTopProduct.platforms.join(', ')}</p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="mt-3 text-xl font-bold tracking-tight">No sales yet today</p>
+                                    <p className="mt-1 text-[13px] text-white/70">across all platforms</p>
                                 </>
                             )}
                         </div>
-                    </div>
-                </div>
-            </div>
+                    </section>
+                )}
 
-            {/* Ads + ROAS + Top Today strip */}
-            {userRole === 'admin' && (
-                <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="bg-gradient-to-br from-fuchsia-50 to-pink-50 p-4 rounded-2xl shadow-md border-2 border-fuchsia-200">
-                        <div className="flex items-center gap-2 mb-1">
-                            <Zap className="w-4 h-4 text-fuchsia-600" />
-                            <span className="text-[10px] font-bold text-fuchsia-700 uppercase">Ad Spend ({financialViewMode === 'month' ? 'Month' : 'All Time'})</span>
+                {/* Sync status */}
+                {lastSyncLog && (
+                    <section className="ph-rise mb-8 flex items-center gap-3 border-y border-black/10 py-4" style={{ animationDelay: '130ms' }}>
+                        {lastSyncLog.status === 'success' ? <CheckCircle className="h-5 w-5 shrink-0 text-[#084734]" /> : <AlertCircle className="h-5 w-5 shrink-0 text-black" />}
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-[15px] font-semibold">
+                                {lastSyncLog.type === 'daily_sync' && lastSyncLog.status === 'success'
+                                    ? `Sync successful: ${lastSyncLog.shopify_orders_sync || lastSyncLog.shopifyOrdersSync || 0} orders, ${lastSyncLog.shiprocket_shipments_sync || lastSyncLog.shiprocketShipmentsSync || 0} shipments`
+                                    : lastSyncLog.status === 'success'
+                                    ? `${lastSyncLog.type?.replace('_', ' ')}`
+                                    : `Sync failed: ${lastSyncLog.error || 'Unknown error'}`}
+                            </p>
+                            <p className="text-[13px] text-black/45">{lastSyncLog.timestamp ? `Last sync: ${new Date(lastSyncLog.timestamp).toLocaleString()}` : 'Just now'}</p>
                         </div>
-                        <p className="text-2xl font-black text-fuchsia-900">₹{Math.round(adsRoas.spend).toLocaleString()}</p>
-                        <p className="text-[10px] text-fuchsia-600 mt-0.5">Meta blended</p>
-                    </div>
-                    <div className="bg-gradient-to-br from-emerald-50 to-teal-50 p-4 rounded-2xl shadow-md border-2 border-emerald-300">
-                        <div className="flex items-center gap-2 mb-1">
-                            <CheckCircle className="w-4 h-4 text-emerald-600" />
-                            <span className="text-[10px] font-bold text-emerald-700 uppercase">Blended ROAS</span>
-                        </div>
-                        <p className={`text-2xl font-black ${adsRoas.roas >= 3 ? 'text-emerald-800' : adsRoas.roas >= 2 ? 'text-amber-700' : 'text-rose-700'}`}>
-                            {adsRoas.roas > 0 ? `${adsRoas.roas.toFixed(2)}x` : '—'}
-                        </p>
-                        <p className="text-[10px] text-emerald-600 mt-0.5">Revenue ÷ Ad spend</p>
-                    </div>
-                    <div className="bg-gradient-to-br from-amber-50 to-yellow-50 p-4 rounded-2xl shadow-md border-2 border-amber-300">
-                        <div className="flex items-center gap-2 mb-1">
-                            <Package className="w-4 h-4 text-amber-700" />
-                            <span className="text-[10px] font-bold text-amber-800 uppercase">Top Seller Today</span>
-                        </div>
-                        {todayTopProduct ? (
-                            <>
-                                <p className="text-base font-black text-amber-900 truncate" title={todayTopProduct.name}>{todayTopProduct.name}</p>
-                                <p className="text-[10px] text-amber-700 mt-0.5">{todayTopProduct.qty} qty · ₹{Math.round(todayTopProduct.revenue).toLocaleString()} · {todayTopProduct.platforms.join(', ')}</p>
-                            </>
-                        ) : (
-                            <>
-                                <p className="text-base font-bold text-amber-900">No sales yet today</p>
-                                <p className="text-[10px] text-amber-700 mt-0.5">across all platforms</p>
-                            </>
-                        )}
-                    </div>
-                </div>
-            )}
+                        <Zap className="h-4 w-4 shrink-0 text-black/30" />
+                    </section>
+                )}
 
-            {/* Sync Status Card */}
-            {lastSyncLog && (
-                <div className="mb-6">
-                    <div className={`p-4 rounded-3xl shadow-lg border-2 flex items-center gap-4 ${
-                        lastSyncLog.status === 'success'
-                            ? 'bg-green-50 border-green-200'
-                            : 'bg-red-50 border-red-200'
-                    }`}>
-                        <div>
-                            {lastSyncLog.status === 'success' ? (
-                                <CheckCircle className="w-6 h-6 text-green-600" />
-                            ) : (
-                                <AlertCircle className="w-6 h-6 text-red-600" />
+                {/* Action items */}
+                {(actionItems.readyToShip.length > 0 || actionItems.codOverdue.length > 0 || actionItems.lowStock.length > 0 || actionItems.atTailor.length > 0) && (
+                    <section className="ph-rise mb-10" style={{ animationDelay: '170ms' }}>
+                        <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Needs you</h3>
+                        <div className="divide-y divide-black/[0.07]">
+                            {actionItems.readyToShip.length > 0 && (
+                                <div className="flex items-center gap-4 py-4">
+                                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#cef17b] text-[#084734]"><Package className="h-5 w-5" /></span>
+                                    <div className="flex-1"><p className="font-semibold">Ready to Ship</p><p className="text-[13px] text-black/45">orders awaiting shipment</p></div>
+                                    <p className="text-3xl font-bold tabular-nums">{actionItems.readyToShip.length}</p>
+                                </div>
+                            )}
+                            {actionItems.codOverdue.length > 0 && (
+                                <div className="flex items-center gap-4 py-4">
+                                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black text-white"><Clock className="h-5 w-5" /></span>
+                                    <div className="flex-1"><p className="font-semibold">COD Overdue</p><p className="text-[13px] text-black/45">remittances past 4 days</p></div>
+                                    <p className="text-3xl font-bold tabular-nums">{actionItems.codOverdue.length}</p>
+                                </div>
+                            )}
+                            {actionItems.lowStock.length > 0 && (
+                                <div className="flex items-center gap-4 py-4">
+                                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-black"><AlertTriangle className="h-5 w-5" /></span>
+                                    <div className="flex-1"><p className="font-semibold">Low Stock</p><p className="text-[13px] text-black/45">items below reorder point</p></div>
+                                    <p className="text-3xl font-bold tabular-nums">{actionItems.lowStock.length}</p>
+                                </div>
+                            )}
+                            {actionItems.atTailor.length > 0 && (
+                                <div className="flex items-center gap-4 py-4">
+                                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#084734] text-[#cef17b]"><Truck className="h-5 w-5" /></span>
+                                    <div className="flex-1"><p className="font-semibold">At Tailor</p><p className="text-[13px] text-black/45">orders in production</p></div>
+                                    <p className="text-3xl font-bold tabular-nums">{actionItems.atTailor.length}</p>
+                                </div>
                             )}
                         </div>
-                        <div className="flex-1">
-                            <p className={`font-semibold ${lastSyncLog.status === 'success' ? 'text-green-900' : 'text-red-900'}`}>
-                                {lastSyncLog.type === 'daily_sync' && lastSyncLog.status === 'success'
-                                    ? `✓ Sync successful: ${lastSyncLog.shopify_orders_sync || lastSyncLog.shopifyOrdersSync || 0} orders, ${lastSyncLog.shiprocket_shipments_sync || lastSyncLog.shiprocketShipmentsSync || 0} shipments`
-                                    : lastSyncLog.status === 'success'
-                                    ? `✓ ${lastSyncLog.type?.replace('_', ' ')}`
-                                    : `✗ Sync failed: ${lastSyncLog.error || 'Unknown error'}`
-                                }
-                            </p>
-                            <p className={`text-xs ${lastSyncLog.status === 'success' ? 'text-green-700' : 'text-red-700'}`}>
-                                {lastSyncLog.timestamp ? `Last sync: ${new Date(lastSyncLog.timestamp).toLocaleString()}` : 'Just now'}
-                            </p>
-                        </div>
-                        <Zap className={`w-5 h-5 ${lastSyncLog.status === 'success' ? 'text-green-600' : 'text-red-600'}`} />
-                    </div>
-                </div>
-            )}
-
-            {/* Action Items */}
-            {(actionItems.readyToShip.length > 0 || actionItems.codOverdue.length > 0 || actionItems.lowStock.length > 0 || actionItems.atTailor.length > 0) && (
-                <div className="mb-6">
-                    <h3 className="text-xs font-semibold uppercase text-emerald-pine/70 mb-3 pl-1">⚡ Action Items</h3>
-                    <div className="grid grid-cols-2 gap-3">
-                        {actionItems.readyToShip.length > 0 && (
-                            <div className="bg-gradient-to-br from-emerald-50 to-lime-50 p-4 rounded-2xl shadow-md border-2 border-emerald-300">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <Package className="w-4 h-4 text-emerald-600" />
-                                    <span className="text-[10px] font-bold text-emerald-700 uppercase">Ready to Ship</span>
-                                </div>
-                                <p className="text-2xl font-black text-emerald-800">{actionItems.readyToShip.length}</p>
-                                <p className="text-[10px] text-emerald-600 mt-0.5">orders awaiting shipment</p>
-                            </div>
-                        )}
-                        {actionItems.codOverdue.length > 0 && (
-                            <div className="bg-gradient-to-br from-red-50 to-orange-50 p-4 rounded-2xl shadow-md border-2 border-red-300">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <Clock className="w-4 h-4 text-red-600" />
-                                    <span className="text-[10px] font-bold text-red-700 uppercase">COD Overdue</span>
-                                </div>
-                                <p className="text-2xl font-black text-red-800">{actionItems.codOverdue.length}</p>
-                                <p className="text-[10px] text-red-600 mt-0.5">remittances past 4 days</p>
-                            </div>
-                        )}
-                        {actionItems.lowStock.length > 0 && (
-                            <div className="bg-gradient-to-br from-amber-50 to-yellow-50 p-4 rounded-2xl shadow-md border-2 border-amber-300">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <AlertTriangle className="w-4 h-4 text-amber-600" />
-                                    <span className="text-[10px] font-bold text-amber-700 uppercase">Low Stock</span>
-                                </div>
-                                <p className="text-2xl font-black text-amber-800">{actionItems.lowStock.length}</p>
-                                <p className="text-[10px] text-amber-600 mt-0.5">items below reorder point</p>
-                            </div>
-                        )}
-                        {actionItems.atTailor.length > 0 && (
-                            <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-4 rounded-2xl shadow-md border-2 border-blue-300">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <Truck className="w-4 h-4 text-blue-600" />
-                                    <span className="text-[10px] font-bold text-blue-700 uppercase">At Tailor</span>
-                                </div>
-                                <p className="text-2xl font-black text-blue-800">{actionItems.atTailor.length}</p>
-                                <p className="text-[10px] text-blue-600 mt-0.5">orders in production</p>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {/* Revenue Section */}
-            <div className="mb-6">
-                <h3 className="text-xs font-semibold uppercase text-emerald-pine/70 mb-3 pl-1">Revenue Metrics</h3>
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow mb-3">
-                    <div className="flex justify-between items-start mb-4">
-                        <div>
-                            <p className="text-xs text-emerald-pine/70 font-semibold uppercase mb-1">Avg Profit per Order</p>
-                            <p className="text-3xl font-bold text-emerald-pine">₹{parseInt(financialMetrics.dailyProfit).toLocaleString()}</p>
-                        </div>
-                        <p className="text-xs font-semibold text-emerald-pine bg-emerald-pine/10 px-2 py-1 rounded-full">{financialMetrics.totalSold} orders</p>
-                    </div>
-                </div>
-
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow mb-3">
-                    <p className="text-xs text-emerald-pine/70 font-semibold uppercase mb-3">Profit Margin</p>
-                    <div className="flex items-center gap-3">
-                        <div className="flex-1">
-                            <div className="w-full bg-emerald-pine/20 rounded-full h-3 overflow-hidden">
-                                <div
-                                    className="bg-gradient-to-r from-emerald-pine to-lime-glow h-full rounded-full transition-all"
-                                    style={{ width: `${Math.min(parseFloat(financialMetrics.profitMargin), 100)}%` }}
-                                ></div>
-                            </div>
-                        </div>
-                        <p className="text-2xl font-bold text-emerald-pine min-w-fit">{parseFloat(financialMetrics.profitMargin).toFixed(1)}%</p>
-                    </div>
-                </div>
-
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    <p className="text-xs text-emerald-pine/70 font-semibold uppercase mb-1">Revenue per Meter</p>
-                    <p className="text-3xl font-bold text-emerald-pine mt-2">₹{parseInt(financialMetrics.revPerMeter).toLocaleString()}/m</p>
-                </div>
-            </div>
-
-            {/* Production Section */}
-            <div className="mb-6">
-                <h3 className="text-xs font-semibold uppercase text-emerald-pine/70 mb-3 pl-1">Production Metrics</h3>
-                <div className="grid grid-cols-2 gap-3 mb-3">
-                    <div className="bg-lime-glow p-4 rounded-3xl shadow-lg border-2 border-lime-glow">
-                        <p className="text-xs text-emerald-pine/70 font-semibold uppercase mb-2">Metres Sold</p>
-                        <p className="text-3xl font-bold text-emerald-pine">{parseInt(financialMetrics.totalFabricUsed)}<span className="text-lg">m</span></p>
-                    </div>
-                    <div className="bg-lime-glow p-4 rounded-3xl shadow-lg border-2 border-lime-glow">
-                        <p className="text-xs text-emerald-pine/70 font-semibold uppercase mb-2">Outfits Sold</p>
-                        <p className="text-3xl font-bold text-emerald-pine">{financialMetrics.totalSold}</p>
-                    </div>
-                </div>
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    <p className="text-xs text-emerald-pine/70 font-semibold uppercase mb-3">Avg Fabric per Outfit</p>
-                    <div className="flex items-center gap-3">
-                        <div className="flex-1">
-                            <p className="text-2xl font-bold text-emerald-pine">{parseFloat(financialMetrics.avgFabricPerOutfit).toFixed(1)}m</p>
-                        </div>
-                        <div className="text-right text-xs text-emerald-pine/60">
-                            <p>Typical range</p>
-                            <p className="text-emerald-pine font-semibold">2-3m</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Stock Health Section */}
-            <div className="mb-6">
-                <h3 className="text-xs font-semibold uppercase text-emerald-pine/70 mb-3 pl-1">Stock Health</h3>
-                <div className="bg-lime-glow p-6 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    {/* Circular Gauge */}
-                    <div className="flex flex-col items-center justify-center mb-6">
-                        <div className="relative w-32 h-32 flex items-center justify-center">
-                            <svg width="140" height="140" viewBox="0 0 140 140" className="transform -rotate-90">
-                                <circle cx="70" cy="70" r="60" fill="none" stroke="#10b981" strokeWidth="8" opacity="0.15" />
-                                <circle
-                                    cx="70" cy="70" r="60" fill="none"
-                                    stroke="url(#gaugeGradient)" strokeWidth="8"
-                                    strokeDasharray={`${2 * Math.PI * 60 * (Math.min(Math.max(inventoryStats.percentageIncrease, 0), 100) / 100)} ${2 * Math.PI * 60}`}
-                                    strokeLinecap="round"
-                                />
-                                <defs>
-                                    <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                                        <stop offset="0%" stopColor="#dcfce7" />
-                                        <stop offset="100%" stopColor="#10b981" />
-                                    </linearGradient>
-                                </defs>
-                            </svg>
-                            <div className="absolute flex flex-col items-center justify-center">
-                                <p className="text-3xl font-bold text-emerald-pine">{Math.min(Math.max(inventoryStats.percentageIncrease, 0), 100).toFixed(0)}%</p>
-                                <p className="text-xs text-emerald-pine/60 mt-1">Health Score</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-3 pt-4 border-t border-emerald-pine/20">
-                        <div className="text-center">
-                            <p className="text-emerald-pine/70 text-[10px] font-semibold uppercase mb-1">Stock Value</p>
-                            <p className="text-lg font-bold text-emerald-pine">₹{(inventoryStats.totalStockValue / 1000).toFixed(0)}k</p>
-                        </div>
-                        <div className="text-center border-l border-r border-emerald-pine/20">
-                            <p className="text-emerald-pine/70 text-[10px] font-semibold uppercase mb-1">Potential</p>
-                            <p className="text-lg font-bold text-emerald-pine">₹{(inventoryStats.totalPotentialRevenue / 1000).toFixed(0)}k</p>
-                        </div>
-                        <div className="text-center">
-                            <p className="text-emerald-pine/70 text-[10px] font-semibold uppercase mb-1">Items</p>
-                            <p className="text-lg font-bold text-emerald-pine">{inventoryStats.totalStockCount}</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Monthly Goals Section */}
-            <div className="mb-6">
-                <div className="flex justify-between items-center mb-3 pl-1">
-                    <h3 className="text-xs font-semibold uppercase text-emerald-pine/70">Monthly Goals <span className="text-[9px] text-emerald-pine/40 normal-case">· synced with Finance plan</span></h3>
-                    {userRole === 'admin' && (
-                        <button
-                            onClick={() => setShowGoalsEdit(!showGoalsEdit)}
-                            className="text-emerald-pine hover:bg-emerald-pine/10 p-1 rounded"
-                        >
-                            <Edit2 size={16} />
-                        </button>
-                    )}
-                </div>
-
-                {showGoalsEdit ? (
-                    <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow mb-3">
-                        <div className="space-y-4">
-                            <div>
-                                <label className="text-xs text-emerald-pine/70 font-semibold uppercase block mb-2">Sales Goal (₹)</label>
-                                <input
-                                    type="number"
-                                    value={editingGoals.salesGoal}
-                                    onChange={(e) => setEditingGoals({ ...editingGoals, salesGoal: parseInt(e.target.value) || 0 })}
-                                    className="w-full px-3 py-2 bg-white/80 border border-emerald-pine/30 rounded-xl text-emerald-pine font-semibold"
-                                />
-                            </div>
-                            <div>
-                                <label className="text-xs text-emerald-pine/70 font-semibold uppercase block mb-2">Designs Goal (Outfits)</label>
-                                <input
-                                    type="number"
-                                    value={editingGoals.designsGoal}
-                                    onChange={(e) => setEditingGoals({ ...editingGoals, designsGoal: parseInt(e.target.value) || 0 })}
-                                    className="w-full px-3 py-2 bg-white/80 border border-emerald-pine/30 rounded-xl text-emerald-pine font-semibold"
-                                />
-                            </div>
-                            <div className="flex gap-2 pt-2">
-                                <button
-                                    onClick={saveGoals}
-                                    className="flex-1 bg-emerald-pine text-white py-2 rounded-xl font-semibold text-sm hover:bg-emerald-pine/90"
-                                >
-                                    Save
-                                </button>
-                                <button
-                                    onClick={() => setShowGoalsEdit(false)}
-                                    className="flex-1 bg-emerald-pine/10 text-emerald-pine py-2 rounded-xl font-semibold text-sm hover:bg-emerald-pine/20"
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    <>
-                        {/* Sales Goal */}
-                        <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow mb-3">
-                            <div className="flex justify-between items-start mb-3">
-                                <div>
-                                    <p className="text-xs text-emerald-pine/70 font-semibold uppercase">Sales Goal</p>
-                                    <p className="text-2xl font-bold text-emerald-pine mt-1">₹{(goalProgress.currentMonthRevenue / 1000).toFixed(1)}k</p>
-                                    <p className="text-xs text-emerald-pine/60 mt-1">of ₹{(goalProgress.salesGoal / 1000).toFixed(0)}k</p>
-                                </div>
-                                <div className="text-right">
-                                    <p className={`text-2xl font-bold ${goalProgress.salesProgress >= 100 ? 'text-emerald-600' : goalProgress.salesProgress >= 75 ? 'text-emerald-pine' : 'text-orange-600'}`}>
-                                        {goalProgress.salesProgress.toFixed(0)}%
-                                    </p>
-                                    <p className="text-xs text-emerald-pine/60 mt-1">
-                                        {goalProgress.salesProgress >= 100 ? '✓ Complete' : `${goalProgress.salesProgress >= 75 ? 'On track' : 'In progress'}`}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="w-full bg-emerald-pine/20 rounded-full h-3 overflow-hidden">
-                                <div
-                                    className={`h-full rounded-full transition-all ${goalProgress.salesProgress >= 100 ? 'bg-emerald-600' : 'bg-gradient-to-r from-emerald-pine to-lime-glow'}`}
-                                    style={{ width: `${Math.min(goalProgress.salesProgress, 100)}%` }}
-                                ></div>
-                            </div>
-                        </div>
-
-                        {/* Designs Goal */}
-                        <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                            <div className="flex justify-between items-start mb-3">
-                                <div>
-                                    <p className="text-xs text-emerald-pine/70 font-semibold uppercase">Designs Goal</p>
-                                    <p className="text-2xl font-bold text-emerald-pine mt-1">{goalProgress.currentMonthDesigns}</p>
-                                    <p className="text-xs text-emerald-pine/60 mt-1">of {goalProgress.designsGoal} outfits</p>
-                                </div>
-                                <div className="text-right">
-                                    <p className={`text-2xl font-bold ${goalProgress.designsProgress >= 100 ? 'text-emerald-600' : goalProgress.designsProgress >= 75 ? 'text-emerald-pine' : 'text-orange-600'}`}>
-                                        {goalProgress.designsProgress.toFixed(0)}%
-                                    </p>
-                                    <p className="text-xs text-emerald-pine/60 mt-1">
-                                        {goalProgress.designsProgress >= 100 ? '✓ Complete' : `${goalProgress.designsProgress >= 75 ? 'On track' : 'In progress'}`}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="w-full bg-emerald-pine/20 rounded-full h-3 overflow-hidden">
-                                <div
-                                    className={`h-full rounded-full transition-all ${goalProgress.designsProgress >= 100 ? 'bg-emerald-600' : 'bg-gradient-to-r from-emerald-pine to-lime-glow'}`}
-                                    style={{ width: `${Math.min(goalProgress.designsProgress, 100)}%` }}
-                                ></div>
-                            </div>
-                        </div>
-                    </>
+                    </section>
                 )}
-            </div>
 
-            {/* Expense and Payment Info */}
-            <div className="grid grid-cols-2 gap-4 mb-6">
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    <p className="text-xs text-emerald-pine font-semibold uppercase mb-3">Expenses Breakdown</p>
-                    <div className="text-sm space-y-2">
-                        <div className="flex justify-between"><span className="text-emerald-pine/80">Fabric</span> <span className="font-bold text-emerald-pine">₹{(financialMetrics.breakdown.fabric / 1000).toFixed(1)}k</span></div>
-                        <div className="flex justify-between"><span className="text-emerald-pine/80">Stitch</span> <span className="font-bold text-emerald-pine">₹{(financialMetrics.breakdown.stitch / 1000).toFixed(1)}k</span></div>
-                        <div className="flex justify-between"><span className="text-emerald-pine/80">Logistics</span> <span className="font-bold text-emerald-pine">₹{(financialMetrics.breakdown.logistics / 1000).toFixed(1)}k</span></div>
-                        <div className="flex justify-between"><span className="text-emerald-pine/80">Other Fees</span> <span className="font-bold text-emerald-pine">₹{(financialMetrics.breakdown.other / 1000).toFixed(1)}k</span></div>
-                        <div className="border-t border-emerald-pine/30 pt-2 flex justify-between"><span className="text-emerald-pine font-semibold">COD/Acq</span> <span className="font-bold text-emerald-pine">₹{(financialMetrics.breakdown.cod / 1000).toFixed(1)}k</span></div>
-                        <div className="flex justify-between"><span className="text-emerald-pine/80">Discounts</span> <span className="font-bold text-emerald-pine">-₹{(financialMetrics.breakdown.discount / 1000).toFixed(1)}k</span></div>
-                        <div className="border-t border-emerald-pine/20 pt-2 flex justify-between text-emerald-pine font-bold"><span>Total Cost Impact</span> <span>₹{(financialMetrics.breakdown.total / 1000).toFixed(1)}k</span></div>
-                    </div>
-                </div>
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    <p className="text-xs text-emerald-pine font-semibold uppercase mb-3">Payment Split</p>
-                    <div className="flex items-center justify-around h-24">
-                        <div className="text-center">
-                            <p className="text-3xl font-bold text-emerald-pine">{financialMetrics.paymentSplit.cod}</p>
-                            <p className="text-xs text-emerald-pine/70 mt-1">COD</p>
+                {/* Revenue metrics */}
+                <section className="ph-rise mb-10" style={{ animationDelay: '210ms' }}>
+                    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Revenue Metrics</h3>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-[24px] border border-black/10 p-5">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Avg Profit per Order</p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">₹{parseInt(financialMetrics.dailyProfit).toLocaleString('en-IN')}</p>
+                            <p className="mt-1 text-[13px] text-black/45">{financialMetrics.totalSold} orders</p>
                         </div>
-                        <div className="w-px h-12 bg-emerald-pine/30"></div>
-                        <div className="text-center">
-                            <p className="text-3xl font-bold text-emerald-pine">{financialMetrics.paymentSplit.prepaid}</p>
-                            <p className="text-xs text-emerald-pine/70 mt-1">Prepaid</p>
+                        <div className="rounded-[24px] border border-black/10 p-5">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Profit Margin</p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">{parseFloat(financialMetrics.profitMargin).toFixed(1)}%</p>
+                            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-black/[0.08]">
+                                <div className="ph-bar h-full rounded-full bg-[#084734]" style={{ width: `${Math.max(0, Math.min(parseFloat(financialMetrics.profitMargin), 100))}%` }} />
+                            </div>
+                        </div>
+                        <div className="rounded-[24px] border border-black/10 p-5">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Revenue per Meter</p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">₹{parseInt(financialMetrics.revPerMeter).toLocaleString('en-IN')}<span className="text-lg text-black/40">/m</span></p>
                         </div>
                     </div>
-                </div>
-            </div>
+                </section>
 
-            {/* Customer Metrics */}
-            <div className="grid grid-cols-2 gap-4">
-                <div className="bg-lime-glow p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    <p className="text-xs text-emerald-pine font-semibold uppercase mb-3">Customer Metrics</p>
-                    <div className="flex items-end justify-between">
-                        <div>
-                            <p className="text-3xl font-bold text-emerald-pine">{financialMetrics.customerMetrics.totalCustomers}</p>
-                            <p className="text-[10px] text-emerald-pine/70 mt-1">Total Customers</p>
+                {/* Production metrics */}
+                <section className="ph-rise mb-10" style={{ animationDelay: '250ms' }}>
+                    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Production Metrics</h3>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <div className="rounded-[24px] border border-black/10 p-5">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Metres Sold</p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">{parseInt(financialMetrics.totalFabricUsed)}<span className="text-lg text-black/40">m</span></p>
                         </div>
-                        <div className="text-right">
-                            <p className="text-2xl font-bold text-emerald-pine">₹{(financialMetrics.customerMetrics.avgRevenue / 1000).toFixed(1)}k</p>
-                            <p className="text-[10px] text-emerald-pine/70 mt-1">Avg Revenue</p>
+                        <div className="rounded-[24px] border border-black/10 p-5">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Outfits Sold</p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">{financialMetrics.totalSold}</p>
+                        </div>
+                        <div className="col-span-2 rounded-[24px] border border-black/10 p-5 sm:col-span-1">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Avg Fabric per Outfit</p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums">{parseFloat(financialMetrics.avgFabricPerOutfit).toFixed(1)}<span className="text-lg text-black/40">m</span></p>
+                            <p className="mt-1 text-[13px] text-black/45">Typical range 2–3m</p>
                         </div>
                     </div>
-                </div>
-                <div className="bg-emerald-pine p-5 rounded-3xl shadow-lg border-2 border-lime-glow">
-                    <p className="text-xs text-lime-glow font-semibold uppercase mb-1">⭐ Top Customer</p>
-                    {financialMetrics.customerMetrics.topCustomers.length > 0 ? (
-                        <div>
-                            <p className="text-lg font-bold text-lime-glow mt-2">{financialMetrics.customerMetrics.topCustomers[0].name}</p>
-                            <p className="text-2xl font-bold text-lime-glow mt-1">₹{(financialMetrics.customerMetrics.topCustomers[0].revenue / 1000).toFixed(1)}k</p>
-                            <p className="text-xs text-lime-glow/80 mt-2">{financialMetrics.customerMetrics.topCustomers[0].orders} orders</p>
+                </section>
+
+                {/* Stock health — the one black card */}
+                <section className="ph-rise mb-10 rounded-[28px] bg-black p-6 text-white sm:p-8" style={{ animationDelay: '290ms' }}>
+                    <div className="flex flex-wrap items-center gap-8">
+                        <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
+                            <svg width="144" height="144" viewBox="0 0 140 140" className="-rotate-90">
+                                <circle cx="70" cy="70" r="60" fill="none" stroke="#ffffff" strokeWidth="8" opacity="0.14" />
+                                <circle cx="70" cy="70" r="60" fill="none" stroke="#cef17b" strokeWidth="8" strokeLinecap="round"
+                                    strokeDasharray={`${2 * Math.PI * 60 * (Math.min(Math.max(inventoryStats.percentageIncrease, 0), 100) / 100)} ${2 * Math.PI * 60}`} />
+                            </svg>
+                            <div className="absolute text-center">
+                                <p className="text-4xl font-bold tracking-tight tabular-nums">{Math.min(Math.max(inventoryStats.percentageIncrease, 0), 100).toFixed(0)}%</p>
+                                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Health Score</p>
+                            </div>
+                        </div>
+                        <div className="min-w-[220px] flex-1">
+                            <h3 className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/50">Stock Health</h3>
+                            <div className="mt-5 grid grid-cols-3 gap-4">
+                                <div><p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">Stock Value</p><p className="mt-1 text-2xl font-bold tabular-nums">₹{(inventoryStats.totalStockValue / 1000).toFixed(0)}k</p></div>
+                                <div><p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">Potential</p><p className="mt-1 text-2xl font-bold tabular-nums text-[#cef17b]">₹{(inventoryStats.totalPotentialRevenue / 1000).toFixed(0)}k</p></div>
+                                <div><p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">Items</p><p className="mt-1 text-2xl font-bold tabular-nums">{inventoryStats.totalStockCount}</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Monthly goals */}
+                <section className="ph-rise mb-10" style={{ animationDelay: '330ms' }}>
+                    <div className="mb-3 flex items-center justify-between">
+                        <h3 className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Monthly Goals <span className="normal-case tracking-normal text-black/35">· synced with Finance plan</span></h3>
+                        {userRole === 'admin' && (
+                            <button onClick={() => setShowGoalsEdit(!showGoalsEdit)} aria-label="Edit goals" className="ph-press rounded-full bg-black/[0.06] p-2 text-black/70"><Edit2 size={15} /></button>
+                        )}
+                    </div>
+                    {showGoalsEdit ? (
+                        <div className="rounded-[24px] border border-black/10 p-5">
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Sales Goal (₹)</label>
+                                    <input type="number" value={editingGoals.salesGoal} onChange={(e) => setEditingGoals({ ...editingGoals, salesGoal: parseInt(e.target.value) || 0 })}
+                                        className="w-full rounded-2xl border border-black/15 bg-white px-4 py-3 text-base font-semibold outline-none focus:border-[#084734]" />
+                                </div>
+                                <div>
+                                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Designs Goal (Outfits)</label>
+                                    <input type="number" value={editingGoals.designsGoal} onChange={(e) => setEditingGoals({ ...editingGoals, designsGoal: parseInt(e.target.value) || 0 })}
+                                        className="w-full rounded-2xl border border-black/15 bg-white px-4 py-3 text-base font-semibold outline-none focus:border-[#084734]" />
+                                </div>
+                                <div className="flex gap-2 pt-1">
+                                    <button onClick={saveGoals} className="ph-press flex-1 rounded-full bg-[#084734] py-3 text-sm font-bold text-white">Save</button>
+                                    <button onClick={() => setShowGoalsEdit(false)} className="ph-press flex-1 rounded-full bg-black/[0.06] py-3 text-sm font-bold text-black">Cancel</button>
+                                </div>
+                            </div>
                         </div>
                     ) : (
-                        <p className="text-xs text-lime-glow/50 mt-2">No customers yet</p>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-[24px] border border-black/10 p-5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Sales Goal</p>
+                                        <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">₹{(goalProgress.currentMonthRevenue / 1000).toFixed(1)}k</p>
+                                        <p className="mt-1 text-[13px] text-black/45">of ₹{(goalProgress.salesGoal / 1000).toFixed(0)}k</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className={`text-2xl font-bold tabular-nums ${goalProgress.salesProgress >= 75 ? 'text-[#084734]' : 'text-black'}`}>{goalProgress.salesProgress.toFixed(0)}%</p>
+                                        <p className="mt-1 text-[13px] text-black/45">{goalProgress.salesProgress >= 100 ? '✓ Complete' : goalProgress.salesProgress >= 75 ? 'On track' : 'In progress'}</p>
+                                    </div>
+                                </div>
+                                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/[0.08]">
+                                    <div className="ph-bar h-full rounded-full bg-[#084734]" style={{ width: `${Math.min(goalProgress.salesProgress, 100)}%` }} />
+                                </div>
+                            </div>
+                            <div className="rounded-[24px] border border-black/10 p-5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Designs Goal</p>
+                                        <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">{goalProgress.currentMonthDesigns}</p>
+                                        <p className="mt-1 text-[13px] text-black/45">of {goalProgress.designsGoal} outfits</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className={`text-2xl font-bold tabular-nums ${goalProgress.designsProgress >= 75 ? 'text-[#084734]' : 'text-black'}`}>{goalProgress.designsProgress.toFixed(0)}%</p>
+                                        <p className="mt-1 text-[13px] text-black/45">{goalProgress.designsProgress >= 100 ? '✓ Complete' : goalProgress.designsProgress >= 75 ? 'On track' : 'In progress'}</p>
+                                    </div>
+                                </div>
+                                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/[0.08]">
+                                    <div className="ph-bar h-full rounded-full bg-[#084734]" style={{ width: `${Math.min(goalProgress.designsProgress, 100)}%` }} />
+                                </div>
+                            </div>
+                        </div>
                     )}
+                </section>
+
+                {/* Expenses + payment split */}
+                <section className="ph-rise mb-10 grid gap-3 md:grid-cols-2" style={{ animationDelay: '370ms' }}>
+                    <div className="rounded-[24px] border border-black/10 p-5">
+                        <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Expenses Breakdown</p>
+                        <div className="divide-y divide-black/[0.06] text-[15px]">
+                            <div className="flex justify-between py-2"><span className="text-black/60">Fabric</span><span className="font-bold tabular-nums">₹{(financialMetrics.breakdown.fabric / 1000).toFixed(1)}k</span></div>
+                            <div className="flex justify-between py-2"><span className="text-black/60">Stitch</span><span className="font-bold tabular-nums">₹{(financialMetrics.breakdown.stitch / 1000).toFixed(1)}k</span></div>
+                            <div className="flex justify-between py-2"><span className="text-black/60">Logistics</span><span className="font-bold tabular-nums">₹{(financialMetrics.breakdown.logistics / 1000).toFixed(1)}k</span></div>
+                            <div className="flex justify-between py-2"><span className="text-black/60">Other Fees</span><span className="font-bold tabular-nums">₹{(financialMetrics.breakdown.other / 1000).toFixed(1)}k</span></div>
+                            <div className="flex justify-between py-2"><span className="font-semibold">COD/Acq</span><span className="font-bold tabular-nums">₹{(financialMetrics.breakdown.cod / 1000).toFixed(1)}k</span></div>
+                            <div className="flex justify-between py-2"><span className="text-black/60">Discounts</span><span className="font-bold tabular-nums text-[#084734]">-₹{(financialMetrics.breakdown.discount / 1000).toFixed(1)}k</span></div>
+                            <div className="flex justify-between py-3 font-bold"><span>Total Cost Impact</span><span className="tabular-nums">₹{(financialMetrics.breakdown.total / 1000).toFixed(1)}k</span></div>
+                        </div>
+                    </div>
+                    <div className="rounded-[24px] border border-black/10 p-5">
+                        <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Payment Split</p>
+                        <div className="flex items-center justify-around py-6">
+                            <div className="text-center">
+                                <p className="text-5xl font-bold tracking-tight tabular-nums">{financialMetrics.paymentSplit.cod}</p>
+                                <p className="mt-2 text-[13px] font-semibold text-black/45">COD</p>
+                            </div>
+                            <div className="h-16 w-px bg-black/10" />
+                            <div className="text-center">
+                                <p className="text-5xl font-bold tracking-tight tabular-nums text-[#084734]">{financialMetrics.paymentSplit.prepaid}</p>
+                                <p className="mt-2 text-[13px] font-semibold text-black/45">Prepaid</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Customers */}
+                <section className="ph-rise mb-4 grid gap-3 md:grid-cols-2" style={{ animationDelay: '410ms' }}>
+                    <div className="rounded-[24px] border border-black/10 p-5">
+                        <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-black/45">Customer Metrics</p>
+                        <div className="flex items-end justify-between gap-4">
+                            <div>
+                                <p className="text-4xl font-bold tracking-tight tabular-nums">{financialMetrics.customerMetrics.totalCustomers}</p>
+                                <p className="mt-1 text-[13px] text-black/45">Total Customers</p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-3xl font-bold tracking-tight tabular-nums">₹{(financialMetrics.customerMetrics.avgRevenue / 1000).toFixed(1)}k</p>
+                                <p className="mt-1 text-[13px] text-black/45">Avg Revenue</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="rounded-[24px] bg-[#084734] p-5 text-white">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#cef17b]">⭐ Top Customer</p>
+                        {financialMetrics.customerMetrics.topCustomers.length > 0 ? (
+                            <div>
+                                <p className="mt-3 truncate text-xl font-bold tracking-tight">{financialMetrics.customerMetrics.topCustomers[0].name}</p>
+                                <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">₹{(financialMetrics.customerMetrics.topCustomers[0].revenue / 1000).toFixed(1)}k</p>
+                                <p className="mt-1 text-[13px] text-white/70">{financialMetrics.customerMetrics.topCustomers[0].orders} orders</p>
+                            </div>
+                        ) : (
+                            <p className="mt-3 text-[13px] text-white/60">No customers yet</p>
+                        )}
+                    </div>
+                </section>
+
+                {/* Platform analytics — unchanged component, same data */}
+                <div className="ph-rise" style={{ animationDelay: '450ms' }}>
+                    <PlatformAnalytics allOrders={allOrders} />
                 </div>
             </div>
-
-            {/* Platform Analytics */}
-            <PlatformAnalytics allOrders={allOrders} />
-        </>
+        </div>
     )
 }
