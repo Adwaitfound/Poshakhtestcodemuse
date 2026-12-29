@@ -2969,3 +2969,13 @@ body.d-ui{background:#111 !important;font-family:var(--font-manrope),system-ui,s
 .d-hero-buttons{display:flex;gap:8px;flex-wrap:wrap}
 .d-hero-buttons button,.d-hero-buttons a{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:11px 16px;font-weight:800;font-size:13px;text-decoration:none}
 .d-hero-buttons .d-cta{background:#cef17b;color:#102b0d;border-color:#cef17b}
+.px-product-card{border-radius:24px !important;background:#fff !important;box-shadow:0 14px 34px rgba(0,0,0,.28) !important}
+.d-main[data-tab="inventory"] .px-grid{grid-template-columns:1fr 1fr !important}
+/* Button tier exact pill, no hover scale */
+button:hover:not(:disabled){scale:none !important;transform:none}
+.d-ui :is(.d-main,.d-offline) button:not(.px-cta,.d-mobile-nav button){border-radius:999px}
+.d-ui .d-main button[class*="bg-purple-"],.d-ui .d-main button[class*="bg-indigo-"],.d-ui .d-main button[class*="bg-violet-"]{background:#173d12 !important;color:#fff !important}
+.d-ui .d-main button[class*="bg-orange-"],.d-ui .d-main button[class*="bg-amber-"]{background:#cef17b !important;color:#102b0d !important}
+*{transition:none !important}
+.px-card,.px-seg button,.d-mobile-nav button,.px-cta,.px-chip,.px-morelink{transition:transform .18s ease,background-color .18s ease !important}
+@media(prefers-reduced-motion:reduce){.px-scanline{animation:none !important}}

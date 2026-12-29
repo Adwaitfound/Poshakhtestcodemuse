@@ -1189,45 +1189,23 @@ export default function Inventory({
     return (
         <div className="space-y-4 fade-in">
             {categoryRegistry.error && <p role="alert" className="text-xs text-red-300">{categoryRegistry.error}</p>}
-            {/* Low Stock Alert Banner */}
-            {lowStockItems.length > 0 && (
-                <div className="bg-gradient-to-r from-red-900/80 to-amber-900/60 border-2 border-red-500/60 rounded-2xl p-3 sm:p-4 shadow-lg">
-                    <div className="flex items-center gap-2 mb-2">
-                        <AlertTriangle className="w-5 h-5 text-red-300  flex-shrink-0" />
-                        <h3 className="text-sm font-bold text-red-200">{lowStockItems.length} item{lowStockItems.length !== 1 ? 's' : ''} below reorder point</h3>
-                        <button
-                            onClick={() => setInventoryFilter('low')}
-                            className="ml-auto text-[10px] font-bold px-3 py-1 rounded-full bg-red-500/30 text-red-200 border border-red-400/40 hover:bg-red-500/50 transition"
-                        >
-                            View All
-                        </button>
-                    </div>
-                    <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                        {lowStockItems.slice(0, 6).map(item => {
-                            const stock = item.type === 'fabric' ? (parseFloat(String(item.current_length || item.currentLength)) || 0) : getOutfitTotal((item.stock_breakdown || item.stockBreakdown) as StockBreakdown)
-                            const isOut = stock <= 0
-                            return (
-                                <div
-                                    key={item.id}
-                                    onClick={() => openItemDetail(item.id)}
-                                    className={`flex-shrink-0 px-3 py-2 rounded-xl border cursor-pointer hover:scale-105 transition-transform ${isOut ? 'bg-red-950/80 border-red-500/60' : 'bg-amber-950/60 border-amber-500/40'}`}
-                                >
-                                    <p className="text-[10px] font-bold text-white truncate max-w-[100px]">{item.name}</p>
-                                    <p className={`text-xs font-black ${isOut ? 'text-red-300' : 'text-amber-300'}`}>
-                                        {isOut ? 'OUT' : stock} {item.type === 'fabric' ? (item.unit || 'm') : 'pcs'}
-                                    </p>
-                                </div>
-                            )
-                        })}
-                        {lowStockItems.length > 6 && (
-                            <div className="flex-shrink-0 px-3 py-2 rounded-xl bg-gray-800/50 border border-gray-600/40 flex items-center">
-                                <p className="text-[10px] font-bold text-gray-300">+{lowStockItems.length - 6} more</p>
+            {lowStockItems.length > 0 && (<>
+                <h3 className="px-h3" style={{marginTop:14}}>Low stock — swipe</h3>
+                <div className="px-carousel">
+                    {lowStockItems.slice(0, 12).map(item => {
+                        const stock = item.type === 'fabric' ? (parseFloat(String(item.current_length || item.currentLength)) || 0) : getOutfitTotal((item.stock_breakdown || item.stockBreakdown) as StockBreakdown)
+                        return (
+                            <div key={item.id} className="px-card px-peek" onClick={() => openItemDetail(item.id)}>
+                                <p className="px-label">{stock <= 0 ? 'Out of stock' : 'Low stock'}</p>
+                                <h3 className="px-card-title">{item.name}</h3>
+                                <div className="px-row"><span className="px-row-main"><b>{stock} {item.type === 'fabric' ? (item.unit || 'm') : 'pcs'} left</b><small>Tap to open</small></span><span className="px-num red">{stock}</span></div>
+                                <button type="button" className="px-cta lime" onClick={(e) => { e.stopPropagation(); setInventoryFilter('low') }}>Produce more →</button>
                             </div>
-                        )}
-                    </div>
+                        )
+                    })}
                 </div>
-            )}
-
+                <div className="px-dots"><i className="on" /><i /><i /></div>
+            </>)}
             {/* Stock Heatmap by Size */}
             {heatmapData.rows.length > 0 && (
                 <div className="bg-gray-900/60 border-2 border-lime-glow/30 rounded-2xl overflow-hidden shadow-lg">
@@ -1388,7 +1366,7 @@ export default function Inventory({
             {inventoryItems.length === 0 && <div className="px-loading" role="status"><span className="px-spinner" />Loading inventory…</div>}
             {showLegacyReview && !legacy.items && !legacy.error && <p className="text-sm text-gray-300">Loading recovered products...</p>}
             {visibleLegacyItems.length > 0 && <p className="rounded-xl border border-amber-600/70 bg-amber-950/30 p-3 text-sm text-amber-100">Recovered products appear below with a Historical badge. Their saved quantities are not current stock counts; check physical inventory and possible duplicates before making changes.</p>}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 p-2">
+            <div className="px-grid">
                 {visibleLegacyItems.slice(0, visibleCount).map(item => <LegacyInventoryCard key={`legacy-${item.id}`} item={item} />)}
                 {inventoryList.slice(0, Math.max(0, visibleCount - Math.min(visibleLegacyItems.length, visibleCount))).map(item => {
                     const isFabric = item.type === 'fabric'
