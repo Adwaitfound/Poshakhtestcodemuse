@@ -48,9 +48,9 @@ export function OrderAlertControls({ onSoundReady }: { onSoundReady: () => void 
       setBusy(false)
     }
   }
-  return <div className="flex flex-wrap items-center gap-2">
-    <button type="button" disabled={busy} onClick={() => void test()} className="min-h-10 rounded-lg border border-emerald-500 px-3 text-xs font-bold text-white disabled:opacity-50">🔔 Test alerts</button>
-    {message && <span role="status" className="max-w-80 text-xs text-emerald-100">{message}</span>}
+  return <div className="px-test-alerts-wrap">
+    <button type="button" disabled={busy} onClick={() => void test()} aria-label="Test alerts" title="Test alerts" className="px-test-alerts disabled:opacity-50"><span aria-hidden="true">🔔</span><span className="px-test-alerts-label">Test alerts</span></button>
+    {message && <span role="status" className="px-test-alerts-msg">{message}</span>}
   </div>
 }
 

@@ -3000,3 +3000,29 @@ button:hover:not(:disabled){scale:none !important;transform:none}
 .px-scan-cardrow small{display:block;color:rgba(0,0,0,.52);font-size:12px;margin-top:2px}
 .px-scanbox #qr-shaded-region{display:none !important}
 .px-scancapture{font-family:var(--font-manrope),system-ui,sans-serif}
+
+/* Circled layout fix: Test alerts + FC/Baner seg must never oval.
+   Root causes: .d-topbar .text-white gave the alerts button Cormorant
+   22px and the nowrap topbar squeezed it until the label wrapped;
+   the store seg had no explicit height/width inside a grid actions
+   column, so it stretched tall with FC Road wrapping. */
+.d-topbar-row{gap:8px}
+.d-topbar-row>button,.d-topbar-row>a{flex:0 0 auto;white-space:nowrap;font-family:var(--font-manrope),system-ui,sans-serif}
+.px-test-alerts-wrap{position:relative;flex:0 0 auto;display:flex;align-items:center}
+.px-test-alerts{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;min-height:40px;padding:0 12px;white-space:nowrap;font-family:var(--font-manrope),system-ui,sans-serif;font-size:12px;font-weight:800;line-height:1;color:#fff}
+.px-test-alerts-msg{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:min(272px,calc(100vw - 36px));background:#161616;border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:12px 14px;font-size:12px;line-height:1.45;color:rgba(255,255,255,.85);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+@media(max-width:767px){
+  .px-test-alerts{width:40px;padding:0}
+  .px-test-alerts-label{display:none}
+  .px-readymades-btn{width:40px;padding:0 !important}
+  .px-readymades-label{display:none}
+}
+/* Segmented controls: fixed prototype height, labels never wrap */
+.px-seg{align-items:center;box-sizing:border-box}
+.px-seg button{flex:1 1 0;min-width:0;height:40px;padding:0 8px;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1}
+.px-seg-scroll button{flex:0 0 auto;padding-inline:18px}
+/* Store hero: title, then full-width FC/Baner seg, then Stock/Scan */
+.d-store-hero{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+.d-store-actions{width:100%;justify-items:stretch}
+.d-store-actions .px-seg{width:100%;height:48px;margin:0}
+.d-store-actions .d-hero-buttons{justify-content:flex-start}
