@@ -539,7 +539,7 @@ export default function HomePage() {
 
   return (
     <>
-    <div className="min-h-screen bg-black pb-24">
+    <div className="min-h-screen bg-black pb-28 d-shell" data-tab={storeMode === 'poshakhfc' ? 'stores' : activeTab}>
       {/* Header */}
       <header className="bg-gradient-to-r from-emerald-pine to-emerald-800 border-b border-emerald-900 sticky top-0 z-40 shadow-lg">
         <div className="px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3">
@@ -708,6 +708,13 @@ export default function HomePage() {
           </React.Suspense>
         ) : (
           <>
+        {storeMode === 'readymade' && (
+          <div className="d-tab-hero">
+            <p className="d-eyebrow">Poshakh · {tabs.find(t=>t.id===activeTab)?.label || 'Home'}</p>
+            <h1>{tabs.find(t=>t.id===activeTab)?.label || 'Home'}</h1>
+            <p>{({home:'Revenue, profit and what needs you today.',inventory:'Product cards, low stock first, infinite scroll.',orders:'New to delivered, every order on its timeline.',vendors:'Payables and swipe-to-pay rows.',customers:'Segments, repeat buyers and measurements.',samples:'Masonry gallery of samples.',trends:'Charts and ranked sellers.',money_truth:'One truth number, FC · Baner · Online.',stock_history:'Ledger timeline of every movement.',sku_master:'Dense SKU table, zero stock in red.',shipping_stats:'Courier donut and delivery bars.',tailor_floor:'Kanban stages, drag jobs across.'} as Record<string,string>)[activeTab] || 'Same data, new layout.'}</p>
+          </div>
+        )}
         {['admin', 'owner'].includes(userProfile.role) && !['vendors', 'tailor_floor'].includes(activeTab) && <PurchaseAlerts onOpen={() => setActiveTab('vendors')} />}
         <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading…</p>}>
         {activeTab === 'home' && (
@@ -868,6 +875,18 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Mobile floating bottom nav — locked D UI */}
+      <nav aria-label="Mobile app navigation" className="d-mobile-nav lg:hidden">
+        {[
+          {id:'home',label:'Home',icon:HomeIcon},
+          {id:'stores',label:'Stores',icon:ShoppingBagIcon},
+          {id:'inventory',label:'Inventory',icon:BoxIcon},
+          {id:'orders',label:'Orders',icon:ClipboardIcon},
+          {id:'money_truth',label:'Money',icon:TrendingUpIcon},
+        ].map(item=>{ const Icon=item.icon; const active=item.id==='stores'?storeMode==='poshakhfc':(storeMode==='readymade'&&activeTab===item.id); return (
+          <button key={item.id} disabled={tailorSavePending} onClick={()=>{ if(item.id==='stores'){switchStoreMode('poshakhfc')} else { if(storeMode!=='readymade') switchStoreMode('readymade'); setActiveTab(item.id)} }} className={active?'d-nav-active':''}><Icon/><span>{item.label}</span></button>)})}
+        <button onClick={()=>{ if(storeMode!=='readymade') switchStoreMode('readymade'); setShowMobileMenu(true)}}><MenuIcon/><span>More</span></button>
+      </nav>
       {/* Bottom Navigation — Desktop Only */}
       {storeMode === 'readymade' && <nav aria-label="Main app navigation" className="hidden lg:flex fixed bottom-0 left-0 right-0 z-40 bg-black border-t-2 border-lime-glow px-2 sm:px-4 py-2 sm:py-3 justify-around items-center shadow-2xl safe-area-inset-bottom">
         {tabs.map(tab => {

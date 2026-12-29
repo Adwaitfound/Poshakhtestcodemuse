@@ -2351,3 +2351,38 @@ select::-ms-expand {
 .d-home > *:nth-child(4) { animation-delay: 150ms; }
 .d-home > *:nth-child(n+5) { animation-delay: 200ms; }
 @media (prefers-reduced-motion: reduce) { .d-home > * { animation: none; } .d-ui button { transition: none; } }
+
+/* ===== Locked D UI v2 — visibly new shell + distinct tab layouts ===== */
+.d-shell{background:radial-gradient(120% 60% at 50% -10%,#123524 0%,#050807 55%)!important;color:#fff}
+.d-shell>header{background:rgba(5,10,8,.88)!important;backdrop-filter:blur(20px);border-bottom:1px solid rgba(206,241,123,.18)!important}
+.d-tab-hero{padding:10px 2px 18px;animation:d-rise .5s cubic-bezier(.22,1,.36,1) both}
+.d-eyebrow{color:#cef17b;font-size:11px;font-weight:800;letter-spacing:.22em;text-transform:uppercase}
+.d-tab-hero h1{font-family:var(--font-cormorant),Georgia,serif;font-size:clamp(44px,11vw,72px);line-height:.95;font-weight:600;margin:4px 0 6px}
+.d-tab-hero p:last-child{color:rgba(255,255,255,.62);font-size:14px}
+.d-mobile-nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;justify-content:space-around;background:rgba(8,12,10,.94);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:8px 6px;box-shadow:0 22px 50px -12px rgba(0,0,0,.8)}
+.d-mobile-nav button{display:flex;flex-direction:column;align-items:center;gap:2px;color:rgba(255,255,255,.65);font-size:10px;font-weight:700;padding:7px 10px;border-radius:999px;min-width:52px}
+.d-mobile-nav button svg{width:20px;height:20px}
+.d-mobile-nav .d-nav-active{background:#cef17b;color:#084734;box-shadow:0 8px 24px -8px rgba(206,241,123,.8)}
+/* white stacked cards everywhere (override old dark/grey/emerald cards) */
+.d-shell main :is(.bg-gray-900,.bg-gray-800,.bg-zinc-900,.bg-neutral-900,.bg-emerald-950,.bg-emerald-pine,.bg-black\/30,.bg-white\/5,.bg-white\/10){background:#fff!important;color:#101613!important;border-color:rgba(0,0,0,.06)!important}
+.d-shell main :is(.bg-gray-900,.bg-gray-800,.bg-zinc-900,.bg-emerald-950,.bg-emerald-pine) :is(.text-white,.text-gray-100,.text-gray-200,.text-gray-300,.text-emerald-100,.text-emerald-200){color:#101613!important}
+.d-shell main :is(.rounded-xl,.rounded-2xl,.rounded-3xl){border-radius:26px!important}
+.d-shell main :is(input,select,textarea){border-radius:16px!important}
+.d-shell main button{border-radius:999px}
+.d-shell main :is(.shadow,.shadow-sm,.shadow-md,.shadow-lg,.shadow-xl){box-shadow:0 18px 40px -20px rgba(0,0,0,.55)!important}
+/* distinct layouts per tab */
+.d-shell[data-tab="inventory"] main .grid.grid-cols-2{gap:14px}
+.d-shell[data-tab="inventory"] main img{border-radius:22px}
+.d-shell[data-tab="orders"] main{position:relative}
+.d-shell[data-tab="orders"] main .space-y-3,.d-shell[data-tab="orders"] main .space-y-4{border-left:3px solid rgba(206,241,123,.5);padding-left:14px;margin-left:6px}
+.d-shell[data-tab="vendors"] main :is(.space-y-2,.space-y-3)>*{scroll-snap-align:start}
+.d-shell[data-tab="samples"] main .grid{columns:2;column-gap:14px}
+.d-shell[data-tab="samples"] main .grid>*{break-inside:avoid;margin-bottom:14px}
+.d-shell[data-tab="money_truth"] main h1,.d-shell[data-tab="money_truth"] main h2{font-size:clamp(30px,7vw,46px)}
+.d-shell[data-tab="customers"] main .grid{gap:14px}
+.d-shell[data-tab="stock_history"] main :is(.space-y-2,.space-y-3){border-left:3px dashed rgba(206,241,123,.45);padding-left:16px}
+.d-shell[data-tab="sku_master"] main table{font-size:12px}
+.d-shell[data-tab="sku_master"] main :is(td,th){padding:8px 10px}
+.d-shell[data-tab="tailor_floor"] main{overflow-x:auto;scroll-snap-type:x mandatory}
+.d-shell[data-tab="stores"] main :is(.rounded-xl,.rounded-2xl){border-radius:28px!important}
+@media (prefers-reduced-motion:reduce){.d-tab-hero{animation:none}}
