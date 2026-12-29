@@ -2533,3 +2533,62 @@ html, body { overflow-x: clip; }
   .d-main{padding-bottom:140px !important}
   .d-scan-fab{bottom:96px;right:18px;padding:13px 16px}
 }
+
+/* ===== New bill bottom sheet (approved D UI) =====
+   One + New bill pill -> bottom sheet: existing customer, product /
+   tailoring / consolidated. Checkout itself is a bottom sheet too. */
+.d-new-bill-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;margin:0 0 14px;border:0;border-radius:999px;background:#cef17b;color:#102b0d;font:inherit;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 16px 34px -14px rgba(206,241,123,.55)}
+.d-sheet-handle{width:44px;height:5px;border-radius:999px;background:rgba(255,255,255,.28);margin:10px auto 4px;flex:0 0 auto}
+.d-bill-sheet-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);animation:backdrop-enter 220ms ease-out}
+.d-bill-sheet{width:100%;max-width:520px;max-height:92dvh;overflow-y:auto;overscroll-contain:contain;background:#101010;color:#fff;border:1px solid rgba(255,255,255,.14);border-bottom:0;border-radius:32px 32px 0 0;padding:6px 20px calc(20px + env(safe-area-inset-bottom));animation:d-sheet-up 380ms cubic-bezier(.22,1,.36,1) both}
+@keyframes d-sheet-up{from{transform:translateY(48px);opacity:.4}to{transform:translateY(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.d-bill-sheet,.d-checkout-sheet{animation:none}}
+.d-bill-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:8px 0 4px}
+.d-bill-sheet-head p{margin:0;color:rgba(255,255,255,.55);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.d-bill-sheet-head h2{margin:2px 0 0;font-family:var(--font-cormorant),Georgia,serif;font-size:44px;line-height:1;font-weight:600;color:#fff}
+.d-bill-sheet-head button{flex:0 0 auto;width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.d-bill-sheet-section{margin-top:18px}
+.d-bill-sheet-section h3{margin:0 0 10px;font-family:var(--font-cormorant),Georgia,serif;font-size:26px;font-weight:600;color:#fff}
+.d-bill-search{display:flex;align-items:center;gap:10px;background:#fff;color:#16211b;border-radius:999px;padding:0 18px;min-height:54px}
+.d-bill-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:16px;color:#16211b}
+.d-bill-customer-list{margin-top:10px;background:#fff;border-radius:24px;overflow:hidden}
+.d-bill-customer-list button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border:0;border-bottom:1px solid rgba(16,23,19,.08);background:#fff;color:#16211b;font:inherit;text-align:left;cursor:pointer}
+.d-bill-customer-list button:last-child{border-bottom:0}
+.d-bill-customer-list strong{display:block;font-size:15px}
+.d-bill-customer-list small{color:#5b6b62;font-size:13px}
+.d-bill-customer-selected{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#cef17b;color:#102b0d;border-radius:24px;padding:16px 18px}
+.d-bill-customer-selected strong{display:block;font-size:16px}
+.d-bill-customer-selected small{font-size:13px;opacity:.75}
+.d-bill-customer-selected button{border:1px solid rgba(16,43,13,.35);background:transparent;color:#102b0d;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+.d-bill-sheet-note{margin:10px 2px 0;color:rgba(255,255,255,.55);font-size:13px;line-height:1.45}
+.d-bill-kind-list{display:flex;flex-direction:column;gap:10px}
+.d-bill-kind{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#fff;color:#16211b;border:2px solid transparent;border-radius:24px;padding:16px 18px;font:inherit;cursor:pointer}
+.d-bill-kind-icon{flex:0 0 auto;width:44px;height:44px;border-radius:999px;background:#eef3ea;color:#173d12;display:flex;align-items:center;justify-content:center}
+.d-bill-kind-text{flex:1;min-width:0}
+.d-bill-kind-text strong{display:block;font-size:16px}
+.d-bill-kind-text small{display:block;margin-top:2px;color:#5b6b62;font-size:13px;line-height:1.4}
+.d-bill-kind-on{background:#cef17b;color:#102b0d;border-color:#cef17b}
+.d-bill-kind-on .d-bill-kind-icon{background:rgba(16,43,13,.12);color:#102b0d}
+.d-bill-kind-on .d-bill-kind-text small{color:rgba(16,43,13,.72)}
+.d-bill-sheet-cta{display:block;width:100%;min-height:58px;margin-top:22px;border:0;border-radius:999px;background:#cef17b;color:#102b0d;font:inherit;font-size:16px;font-weight:900;cursor:pointer;padding:0 20px}
+.d-bill-sheet-foot{text-align:center}
+/* Checkout as bottom sheet in approved language */
+.d-checkout-sheet{animation:d-sheet-up 380ms cubic-bezier(.22,1,.36,1) both;box-shadow:0 -24px 60px rgba(0,0,0,.55)}
+.d-checkout-head{background:#0a0a0a !important;border-bottom:0 !important;margin:0 !important;border-radius:0 !important}
+.d-checkout-eyebrow{margin:0;color:rgba(255,255,255,.55);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.d-checkout-title{margin:2px 0 0;font-family:var(--font-cormorant),Georgia,serif;font-size:38px;line-height:1;font-weight:600;color:#fff}
+.d-ui .checkout-reference{background:#0a0a0a;color:#fff}
+.d-ui .checkout-reference :is(.checkout-card,.tailoring-job,.garment-starters,.stitching-setup-card,.other-garment,.checkout-stock-browser){background:#fff !important;color:#16211b !important;border:1px solid rgba(16,23,19,.08) !important;border-radius:28px !important;box-shadow:0 18px 40px -22px rgba(0,0,0,.55)}
+.d-ui .checkout-reference :is(.checkout-card,.tailoring-job,.checkout-stock-browser) :is(h3,h4,.text-white){color:#16211b !important}
+.d-ui .checkout-reference :is(.checkout-card,.tailoring-job,.checkout-stock-browser) :is(.text-emerald-100,.text-emerald-200,.text-emerald-300,.text-violet-100,.text-violet-200){color:#5b6b62 !important}
+.d-ui .checkout-reference :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){background:#f2f5ef !important;color:#16211b !important;border:1px solid rgba(16,23,19,.14) !important;border-radius:999px !important;padding-inline:16px}
+.d-ui .checkout-reference textarea{border-radius:20px !important}
+.d-ui .checkout-reference :is(input,textarea)::placeholder{color:#8a978e !important}
+.d-ui .checkout-reference :is(.bg-gray-950,.bg-emerald-950,.bg-emerald-900,.bg-violet-950){background:#eef3ea !important;color:#16211b !important}
+.d-ui .checkout-reference :is(.border-emerald-700,.border-emerald-800,.border-violet-800,.border-violet-600){border-color:rgba(16,23,19,.12) !important}
+.d-ui .checkout-reference footer{background:#0a0a0a !important;border-top:1px solid rgba(255,255,255,.12) !important}
+.d-ui .checkout-reference footer .checkout-primary-action{background:#cef17b !important;border-color:#cef17b !important;color:#102b0d !important;border-radius:999px !important;min-height:56px;font-size:16px}
+.d-ui .checkout-reference :is(.product-flow-nav,.tailoring-flow-nav) button{border-radius:999px !important}
+.d-ui .checkout-reference :is(button[aria-pressed="true"],button[aria-current="step"]){background:#cef17b !important;color:#102b0d !important;border-color:#cef17b !important}
+.d-ui .checkout-reference .product-step-heading h3{font-family:var(--font-cormorant),Georgia,serif;font-size:40px;line-height:1.05;color:#fff}
+.d-ui .checkout-reference .product-step-kicker{color:#cef17b;letter-spacing:.1em}

@@ -2,6 +2,8 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react'
 import FCNewOrder from './FCNewOrder'
 import UnifiedCheckout from './UnifiedCheckout'
+import NewBillSheet, { type NewBillKind } from './NewBillSheet'
+import type { CheckoutCustomer } from '@/lib/unified-checkout'
 import UnifiedOrderDetail, { type UnifiedSavedOrder } from './UnifiedOrderDetail'
 import TailorOrderFinance from './TailorOrderFinance'
 import ReadymadeBill from './ReadymadeBill'
@@ -121,6 +123,9 @@ export default function FCOrders({ orders, customers, prices, fcFabrics, onlineO
   const [orderSearch, setOrderSearch] = useState('')
   const [showNewOrder, setShowNewOrder] = useState(false)
   const [showUnifiedCheckout, setShowUnifiedCheckout] = useState(false)
+  const [showNewBillSheet, setShowNewBillSheet] = useState(false)
+  const [consolidatedBill, setConsolidatedBill] = useState(false)
+  const [sheetCustomer, setSheetCustomer] = useState<CheckoutCustomer | undefined>()
   const [billKind, setBillKind] = useState<BillKind>('product')
   const [relatedProductOrder, setRelatedProductOrder] = useState<CustomerOrder | undefined>()
   const [workspace, setWorkspace] = useState<'bills' | 'tailoring'>('bills')
@@ -209,15 +214,13 @@ export default function FCOrders({ orders, customers, prices, fcFabrics, onlineO
           </div>
         </div>
       )}
-      {!orderOnly && <><div className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <button type="button" onClick={() => { setBillKind('product'); setRelatedProductOrder(undefined); setShowUnifiedCheckout(true) }} className="flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg bg-lime-400 px-2 text-xs font-bold text-emerald-950 sm:px-3"><Plus className="h-4 w-4 shrink-0" aria-hidden="true" />Product bill</button>
-        <button type="button" onClick={() => { setBillKind('tailoring'); setRelatedProductOrder(undefined); setShowUnifiedCheckout(true) }} className="min-h-11 min-w-0 rounded-lg border border-violet-600 bg-violet-950 px-2 text-xs font-bold text-violet-100 sm:px-3">New tailoring</button>
-      </div>
-      <div role="group" aria-label="Bills and tailoring views" className="mb-3 grid grid-cols-2 gap-2">{(['bills','tailoring'] as const).map(value => <button key={value} type="button" aria-pressed={workspace === value} className={`min-h-11 rounded-xl border p-2 text-sm font-bold ${workspace === value ? 'border-lime-300 bg-emerald-900 text-lime-200' : 'border-emerald-800 text-emerald-200'}`} onClick={() => setWorkspace(value)}>{value === 'bills' ? 'All bills' : 'Tailoring queue'}</button>)}</div>
+      {!orderOnly && <><button type="button" onClick={() => setShowNewBillSheet(true)} className="d-new-bill-cta"><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />New bill</button>
+      <div role="group" aria-label="Bills and tailoring views" className="d-seg">{(['bills','tailoring'] as const).map(value => <button key={value} type="button" aria-pressed={workspace === value} className={workspace === value ? 'd-seg-on' : ''} onClick={() => setWorkspace(value)}>{value === 'bills' ? 'All bills' : 'Tailoring queue'}</button>)}</div>
+      {showNewBillSheet && <NewBillSheet customers={customers || []} storeId={offlineStoreId} onClose={() => setShowNewBillSheet(false)} onStart={(kind: NewBillKind, customer) => { setConsolidatedBill(kind === 'consolidated'); setBillKind(kind === 'tailoring' ? 'tailoring' : 'product'); setRelatedProductOrder(undefined); setSheetCustomer(customer); setShowNewBillSheet(false); setShowUnifiedCheckout(true) }} />}
       {workspace === 'tailoring' && <TailoringQueue orders={orders} storeId={offlineStoreId} onOpen={order => void openOrder(order)} />}</>}
-      {showUnifiedCheckout && <UnifiedCheckout key={`${offlineStoreId}:${billKind}:${relatedProductOrder?.id || repeatTemplate?.id || ''}`} billKind={billKind} relatedProductOrder={relatedProductOrder} repeatJobs={repeatTemplate?.garments || []} initialCustomer={relatedProductOrder || repeatTemplate ? { id: (relatedProductOrder || repeatTemplate).customerId || '', name: (relatedProductOrder || repeatTemplate).customerName, phone: (relatedProductOrder || repeatTemplate).phone || (relatedProductOrder || repeatTemplate).customerPhone, address: (relatedProductOrder || repeatTemplate).address } : undefined} productOrders={orders} stock={fcFabrics || []} customers={customers || []} prices={prices} storeId={offlineStoreId} canManualDiscount={access.canManualDiscount} manualDiscountLimit={access.manualDiscountLimit}
+      {showUnifiedCheckout && <UnifiedCheckout key={`${offlineStoreId}:${billKind}:${relatedProductOrder?.id || repeatTemplate?.id || sheetCustomer?.id || ''}`} billKind={billKind} consolidated={consolidatedBill} relatedProductOrder={relatedProductOrder} repeatJobs={repeatTemplate?.garments || []} initialCustomer={sheetCustomer || (relatedProductOrder || repeatTemplate ? { id: (relatedProductOrder || repeatTemplate).customerId || '', name: (relatedProductOrder || repeatTemplate).customerName, phone: (relatedProductOrder || repeatTemplate).phone || (relatedProductOrder || repeatTemplate).customerPhone, address: (relatedProductOrder || repeatTemplate).address } : undefined)} productOrders={orders} stock={fcFabrics || []} customers={customers || []} prices={prices} storeId={offlineStoreId} canManualDiscount={access.canManualDiscount} manualDiscountLimit={access.manualDiscountLimit}
         onAddTailoring={order => { setRelatedProductOrder(order); setBillKind('tailoring') }}
-        onClose={() => { setShowUnifiedCheckout(false); setRepeatTemplate(null) }} onSaved={async () => { await onRefresh?.(true) }} />}
+        onClose={() => { setShowUnifiedCheckout(false); setRepeatTemplate(null); setConsolidatedBill(false); setSheetCustomer(undefined) }} onSaved={async () => { await onRefresh?.(true) }} />}
       {canEdit && editUnifiedOrder && <UnifiedCheckout key={`edit-${editUnifiedOrder.id}`} editOrder={editUnifiedOrder} stock={fcFabrics || []} customers={customers || []} prices={prices} storeId={editUnifiedOrder.storeId || offlineStoreId} canManualDiscount={access.canManualDiscount} manualDiscountLimit={access.manualDiscountLimit}
         onClose={() => setEditUnifiedOrder(null)} onSaved={async () => { await onRefresh?.(true) }} />}
       <>
@@ -396,6 +399,7 @@ export default function FCOrders({ orders, customers, prices, fcFabrics, onlineO
               setRepeatTemplate(o)
               setRelatedProductOrder(undefined)
               setBillKind('tailoring')
+              setConsolidatedBill(false); setSheetCustomer(undefined)
               setShowUnifiedCheckout(true)
             }}
             onUpdateOrder={async (updates: any) => {
