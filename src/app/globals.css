@@ -2295,3 +2295,26 @@ select::-ms-expand {
     max-width: 100%;
   }
 }
+
+/* Online homepage polish — look only, layout/data/functions unchanged */
+.home-polish {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+}
+.home-polish h3 { letter-spacing: -0.02em; }
+@keyframes home-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.home-polish > * { animation: home-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.home-polish > *:nth-child(2) { animation-delay: 40ms; }
+.home-polish > *:nth-child(3) { animation-delay: 80ms; }
+.home-polish > *:nth-child(4) { animation-delay: 120ms; }
+.home-polish > *:nth-child(5) { animation-delay: 160ms; }
+.home-polish > *:nth-child(n+6) { animation-delay: 200ms; }
+.home-polish button { -webkit-tap-highlight-color: transparent; }
+.home-polish button:active:not(:disabled) { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) {
+    .home-polish > * { animation: none; }
+}

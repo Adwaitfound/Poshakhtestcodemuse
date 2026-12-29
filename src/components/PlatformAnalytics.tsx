@@ -200,13 +200,13 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
         <div className="space-y-4">
             {/* Header with time range */}
             <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-emerald-pine">📊 Platform Performance</h3>
-                <div className="flex gap-1 bg-emerald-pine/10 rounded-xl p-0.5">
+                <h3 className="text-lg font-bold tracking-tight text-white">📊 Platform Performance</h3>
+                <div className="flex gap-1 bg-white/10 rounded-full p-1 border border-white/10">
                     {([{ key: '7d' as const, label: '7D' }, { key: '30d' as const, label: '30D' }, { key: 'all' as const, label: 'All' }]).map(t => (
                         <button
                             key={t.key}
                             onClick={() => setTimeRange(t.key)}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${timeRange === t.key ? 'bg-emerald-pine text-lime-glow' : 'text-emerald-pine/60 hover:text-emerald-pine'}`}
+                            className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${timeRange === t.key ? 'bg-white text-emerald-pine shadow-sm' : 'text-white/60 hover:text-white'}`}
                         >
                             {t.label}
                         </button>
@@ -221,7 +221,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
                     const c = PLATFORM_COLORS[p]
                     const sharePercent = totals.orders > 0 ? (d.orders / totals.orders * 100) : 0
                     return (
-                        <div key={p} className={`${c.light} p-4 rounded-2xl border-2 ${c.border} shadow-md relative overflow-hidden`}>
+                        <div key={p} className={`${c.light} p-4 rounded-[20px] ring-1 ring-black/[0.04] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.5)] relative overflow-hidden`}>
                             <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-200">
                                 <div className={`h-full ${c.chip}`} style={{ width: `${sharePercent}%` }} />
                             </div>
@@ -269,7 +269,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
 
             {/* Monthly Revenue Trend */}
             {monthlyTrend.length > 0 && (
-                <div className="bg-lime-glow/30 p-4 rounded-2xl border-2 border-lime-glow">
+                <div className="bg-white p-4 rounded-[24px] ring-1 ring-black/[0.04] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)]">
                     <h4 className="text-sm font-bold text-emerald-pine mb-3">📈 Monthly Revenue by Platform</h4>
                     <div className="space-y-2">
                         {monthlyTrend.map(m => (
@@ -312,7 +312,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
 
             {/* Top Products per Platform */}
             {activePlatforms.length > 0 && (
-                <div className="bg-emerald-pine p-4 rounded-2xl border-2 border-lime-glow">
+                <div className="bg-gradient-to-br from-emerald-pine to-[#06382A] p-4 rounded-[24px] ring-1 ring-white/10 shadow-[0_12px_32px_-12px_rgba(8,71,52,0.8)]">
                     <h4 className="text-sm font-bold text-lime-glow mb-3">🏆 Top Sellers by Platform</h4>
                     <div className="space-y-3">
                         {activePlatforms.map(p => {
@@ -348,7 +348,7 @@ export default function PlatformAnalytics({ allOrders = [] }: PlatformAnalyticsP
 
             {/* Pricing Viability */}
             {activePlatforms.length > 1 && (
-                <div className="bg-white p-4 rounded-2xl border-2 border-emerald-pine/30 shadow-md">
+                <div className="bg-white p-4 rounded-[24px] ring-1 ring-black/[0.04] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)]">
                     <h4 className="text-sm font-bold text-emerald-pine mb-3">💰 Pricing & Margin Comparison</h4>
                     <div className="overflow-x-auto">
                         <table className="w-full text-xs">
