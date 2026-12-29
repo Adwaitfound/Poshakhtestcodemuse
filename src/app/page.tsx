@@ -67,9 +67,9 @@ function VendorsTab({ isAdmin, children }: { isAdmin: boolean; children: React.R
   if (!isAdmin) return <>{children}</>
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Vendors view" className="flex gap-2">
-        {([['invoices', '🧾 Invoices & payables'], ['vendors', '🚚 Vendors & fabric orders']] as const).map(([key, text]) => (
-          <button key={key} role="tab" aria-selected={view === key} type="button" onClick={() => setView(key)} className={`rounded-full px-4 py-2 text-xs font-bold ${view === key ? 'bg-lime-400 text-emerald-950' : 'border border-gray-600 text-gray-200'}`}>{text}</button>
+      <div role="tablist" aria-label="Vendors view" className="px-seg">
+        {([['invoices', 'Invoices & payables'], ['vendors', 'Vendors & fabric orders']] as const).map(([key, text]) => (
+          <button key={key} role="tab" aria-selected={view === key} type="button" onClick={() => setView(key)} className={view === key ? 'on' : ''}>{text}</button>
         ))}
       </div>
       {view === 'invoices' ? <React.Suspense fallback={<p className="text-lime-300">Loading invoices…</p>}><PurchaseInvoices /></React.Suspense> : children}
@@ -685,9 +685,8 @@ export default function HomePage() {
           </React.Suspense></>
         ) : (
           <>
-        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1>{modeChips}</section>) })()}
+        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Low-stock carousel on top, product cards below — keep scrolling, it loads more.'], orders:['Orders','Tap an order card to advance its timeline.'], vendors:['Vendors','Swipe left to reveal Pay.'], customers:['Customers','Segments first, then people.'], money_truth:['Money Truth','Last 30 days · profit unverified until costs complete.'], stock_history:['Stock History','Ledger timeline.'], sku_master:['SKU Master','Dense table, live search.'], shipping_stats:['Shipping Stats','Donut + courier bars.'], tailor_floor:['Tailor Floor','Drag a job across stages.'], samples:['Samples','Masonry gallery.'], trends:['Trends','Chart first, ranked styles below.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Tap toggles.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1><p className="d-sub">{h[1]}</p>{modeChips}</section>) })()}
         {['admin', 'owner'].includes(userProfile.role) && !['vendors', 'tailor_floor'].includes(activeTab) && <PurchaseAlerts onOpen={() => setActiveTab('vendors')} />}
-        {storeMode === 'readymade' && <p className="d-sub">{activeTab === 'home' ? 'Online homepage — same information, stacked-card layout.' : ({home:'',inventory:'Low-stock carousel on top, product cards below — keep scrolling, it loads more.',orders:'Tap an order to advance its timeline.',vendors:'Swipe left to reveal Pay.',customers:'Segments, repeat buyers and order history.',money_truth:'Last 30 days · profit unverified until costs complete.',stock_history:'Ledger timeline.',sku_master:'Dense scan-and-search table.',shipping_stats:'Courier mix, delivery and RTO.',tailor_floor:'Cutting to ready, stage by stage.',samples:'Gallery of sample pieces.',trends:'Charts and ranked sellers.',add:'Add a product to inventory.',import:'Imports and connected channels.'} as Record<string,string>)[activeTab] || ''}</p>}
         <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading…</p>}>
         {activeTab === 'home' && (
           <TabBoundary label="Home"><Dashboard allOrders={allOrders} inventoryItems={inventoryItems} userRole={userProfile.role} /></TabBoundary>
@@ -719,10 +718,11 @@ export default function HomePage() {
         )}
         {activeTab === 'orders' && (
           <TabBoundary label="Orders">
-            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-gray-700 bg-gray-900 p-3 text-sm text-gray-200">
-              <span>Showing latest <b>{allOrders.length}</b> orders{ordersHasMore ? ' — older orders load on demand for speed.' : '.'}</span>
-              {ordersHasMore && <button type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()} className="ml-auto rounded-lg bg-lime-400 px-3 py-1.5 text-xs font-bold text-black disabled:opacity-50">{ordersLoadingMore ? 'Loading…' : 'Load 500 older orders'}</button>}
-            </div>
+            {(() => { const today = new Date().toDateString(); const todays = allOrders.filter((o:any)=>{ const d=o.createdAt||o.created_at||o.dateString||o.date_string; const t=d?new Date(d):null; return t && !isNaN(t.getTime()) && t.toDateString()===today }); const toPack = allOrders.filter((o:any)=>/new|pending|processing|unfulfilled/i.test(String(o.status||o.fulfillment_status||''))).length; return (<>
+              <div className="px-seg" aria-hidden="true"><button type="button" className="on">New</button><button type="button">Packed</button><button type="button">Shipped</button><button type="button">Delivered</button></div>
+              <div className="px-card px-hero"><div className="px-label">Orders Today</div><div className="px-big">{todays.length}</div><span className="px-pill">{toPack} to pack now · latest {allOrders.length} shown</span>
+              {ordersHasMore && <button type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()} className="px-cta" style={{marginTop:14}}>{ordersLoadingMore ? 'Loading…' : 'Load 500 older orders'}</button>}
+              </div></>) })()}
             <Orders
               allOrders={allOrders}
               inventoryItems={inventoryItems}
@@ -808,8 +808,8 @@ export default function HomePage() {
             className="absolute inset-0 bg-black/70"
             onClick={() => setShowMobileMenu(false)}
           />
-          <div className="absolute left-0 top-0 bottom-0 w-[280px] max-w-[85vw] bg-[#111] shadow-2xl overflow-y-auto pt-6 pb-28">
-            <div className="px-4 py-4 space-y-2">
+          <div className="px-more-sheet absolute bottom-0 left-1/2 w-full max-w-[430px] -translate-x-1/2 overflow-y-auto bg-white px-[22px] pb-[34px] pt-[14px] shadow-2xl" style={{borderRadius:"32px 32px 0 0",maxHeight:"86dvh"}}><div className="px-grab" /><h3 style={{color:"#111",fontFamily:"var(--font-cormorant),Georgia,serif",fontSize:32,margin:"0 0 8px",fontWeight:600}}>All tabs</h3>
+            <div>
               {tabs.map(tab => {
                 const isActive = activeTab === tab.id
                 const Icon = tab.icon
@@ -818,27 +818,26 @@ export default function HomePage() {
                     key={tab.id}
                     disabled={tailorSavePending}
                     onClick={() => { setActiveTab(tab.id); setShowMobileMenu(false) }}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
-                      isActive
-                        ? 'bg-lime-glow text-emerald-pine font-bold shadow-lg'
-                        : 'text-white hover:bg-emerald-600'
-                    }`}
+                    className={`px-morelink ${isActive ? 'px-morelink-on' : ''}`}
                   >
-                    <Icon />
-                    <span>{tab.label}</span>
+                    <span className="flex items-center gap-3"><Icon /><span>{tab.label}</span></span><span aria-hidden="true">→</span>
                   </button>
                 )
               })}
-              <button type="button" onClick={() => { if (batchMode) { setBatchMode(false); setBatchScannedOrders([]); setBatchScanPlatform('auto') } else { setBatchMode(true) } setShowMobileMenu(false) }} className="w-full flex items-center gap-3 px-4 py-3 rounded-full text-white/80 hover:bg-white/10 transition-all">
-                <span aria-hidden="true">#</span><span>{batchMode ? 'Stop Batch Scan' : 'Batch Scan'}</span>
+              {userProfile.role === 'admin' && <button type="button" className="px-morelink" onClick={() => { setShowMobileMenu(false); switchStoreMode('poshakhfc') }}><span>⌂ Stores</span><span aria-hidden="true">→</span></button>}
+              <a href="/scan" className="px-morelink" style={{textDecoration:'none'}}><span># Universal Scanner</span><span aria-hidden="true">→</span></a>
+              {userProfile.role === 'admin' && <button type="button" className="px-morelink" onClick={() => { setShowMobileMenu(false); switchStoreMode('fba') }}><span>▦ Amazon FBA</span><span aria-hidden="true">→</span></button>}
+              {userProfile.role === 'admin' && <a href="/ads" className="px-morelink" style={{textDecoration:'none'}}><span>↗ Ads Command</span><span aria-hidden="true">→</span></a>}
+              {!isStaffOnly && <button type="button" className="px-morelink" onClick={() => { setActiveTab('add'); setShowMobileMenu(false) }}><span>+ Add Item</span><span aria-hidden="true">→</span></button>}
+              <button type="button" onClick={() => { if (batchMode) { setBatchMode(false); setBatchScannedOrders([]); setBatchScanPlatform('auto') } else { setBatchMode(true) } setShowMobileMenu(false) }} className="px-morelink">
+                <span className="flex items-center gap-3"><span aria-hidden="true">#</span><span>{batchMode ? 'Stop Batch Scan' : 'Batch Scan'}</span></span><span aria-hidden="true">→</span>
               </button>
               {!isStaffOnly && userProfile.role === 'admin' && (
                 <button
                   onClick={() => { setActiveTab('import'); setShowMobileMenu(false) }}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-full transition-all ${activeTab === 'import' ? 'bg-[#cef17b] text-[#102b0d] font-bold' : 'text-white/80 hover:bg-white/10'}`}
+                  className={`px-morelink ${activeTab === 'import' ? 'px-morelink-on' : ''}`}
                 >
-                  <TableIcon />
-                  <span>Integrations</span>
+                  <span className="flex items-center gap-3"><TableIcon /><span>Integrations</span></span><span aria-hidden="true">→</span>
                 </button>
               )}
             </div>
@@ -909,12 +908,12 @@ export default function HomePage() {
       {/* ── Add Item modal (triggered from Inventory tab) ── */}
       {showAddItem && (
         <div className="fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center">
-          <div className="bg-emerald-pine w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl border-2 border-lime-glow">
-            <div className="flex items-center justify-between p-4 border-b border-lime-glow/30">
-              <h3 className="text-lg font-bold text-lime-glow">Add New Item</h3>
+          <div className="px-modal-sheet w-full max-w-[430px] max-h-[92dvh] overflow-y-auto bg-white shadow-2xl">
+            <div className="flex items-center justify-between p-5 pb-2">
+              <h3 style={{color:"#111",fontFamily:"var(--font-cormorant),Georgia,serif",fontSize:32,margin:0,fontWeight:600}}>Add New Item</h3>
               <button
                 onClick={() => setShowAddItem(false)}
-                className="p-2 rounded-xl text-lime-glow hover:bg-lime-glow/20 transition text-xl leading-none"
+                className="px-modal-close"
               >✕</button>
             </div>
             <React.Suspense fallback={<p className="p-6 text-lime-300">Loading…</p>}><AddItem
@@ -930,23 +929,23 @@ export default function HomePage() {
       {/* ── QR Code modal for phone scanner ── */}
       {showScanQR && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-6" onClick={() => setShowScanQR(false)}>
-          <div className="bg-gray-900 rounded-3xl p-6 max-w-xs w-full shadow-2xl border border-gray-700" onClick={e => e.stopPropagation()}>
+          <div className="px-modal-sheet p-6 max-w-[430px] w-full bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-white font-bold text-lg">📱 Phone Scanner</h3>
-              <button onClick={() => setShowScanQR(false)} className="text-gray-400 hover:text-white">
+              <h3 style={{color:"#111",fontFamily:"var(--font-cormorant),Georgia,serif",fontSize:30,margin:0,fontWeight:600}}>Phone Scanner</h3>
+              <button onClick={() => setShowScanQR(false)} className="px-modal-close">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
-            <p className="text-gray-400 text-sm mb-4">Scan this with your phone to open the scanner. Both devices will stay in sync automatically.</p>
+            <p className="text-sm mb-4" style={{color:"rgba(0,0,0,.55)"}}>Scan this with your phone to open the scanner. Both devices will stay in sync automatically.</p>
             {scanQRDataUrl && (
               <img loading="lazy" src={scanQRDataUrl} alt="QR code" className="w-full rounded-2xl bg-white p-2" />
             )}
-            <p className="text-center text-xs text-gray-500 mt-3 break-all">{typeof window !== 'undefined' ? `${window.location.origin}/scan` : '/scan'}</p>
+            <p className="text-center text-xs mt-3 break-all" style={{color:"rgba(0,0,0,.5)"}}>{typeof window !== 'undefined' ? `${window.location.origin}/scan` : '/scan'}</p>
             <a
               href="/scan"
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-4 w-full py-3 bg-lime-400 text-emerald-900 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
+              className="px-cta px-cta-lime flex items-center justify-center"
             >
               Open on this device
             </a>

@@ -1067,7 +1067,7 @@ export default function Customers({
         <div className="space-y-6 fade-in">
             {/* Header */}
             <div className="flex justify-between items-center gap-3 mb-2">
-                <h2 className="text-2xl font-bold text-lime-glow">Customers</h2>
+                <h2 className="px-dup-title">Customers</h2>
                 <div className="flex items-center gap-3">
                     {selectedCustomers.size > 0 && (
                         <div className="flex items-center gap-2 px-3 py-2 bg-red-500/20 border border-red-500 rounded-lg">

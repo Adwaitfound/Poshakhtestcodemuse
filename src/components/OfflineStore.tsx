@@ -788,7 +788,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
                 : 'text-emerald-200 hover:bg-emerald-950 hover:text-white'
             }`}
           >
-            <span aria-hidden="true">{tab.icon}</span>
+            <span aria-hidden="true" className="px-tab-icon">{tab.icon}</span>
             <span>{tab.label}</span>
           </button>
         ))}
@@ -798,14 +798,14 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       <main className="d-main mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6" data-tab={activeTab}>
       {activeTab !== 'dashboard' && <section className="d-store-hero">
         <div>
-          <h1>{offlineStoreId === 'fc' ? 'FC Road' : 'Baner'}</h1>
-          <p>{activeTab === 'dashboard' ? 'Sales, trials, balance pending and what needs you.' : activeTab === 'fabrics' ? 'Store inventory with images — search, filter, tap a card.' : activeTab === 'orders' ? 'Bills and tailoring orders for this store.' : 'Same store data, new layout.'}</p>
+          <h1>{{orders:'Store Orders','tailor-floor':'Tailor Floor',customers:'Customers',fabrics:'Store Stock',calendar:'Calendar',finance:'Store Finance',prices:'Service Prices',discounts:'Discounts & Offers',vendors:'Vendors','stock-insights':'Stock Insights','meta-sales':'Meta Store Sales',whatsapp:'WhatsApp',team:'Team',approvals:'Approvals',cash:'Cash Count'}[activeTab] || (offlineStoreId === 'fc' ? 'FC Road' : 'Baner')}</h1>
+          <p className="d-sub">{{orders:'Product bills + tailoring orders, taken to delivered.','tailor-floor':'Drag a job across stages.',customers:'Segments first, then people.',fabrics:'FC/Baner fabrics, readymades, sarees, variations and incoming transfers.',calendar:'Trials and due dates.',finance:'Collected, outstanding, margin, settlements.',prices:'Tailoring products and add-ons, named.',discounts:'Offers, applied at billing.',vendors:'Swipe left to reveal Pay.','stock-insights':'What is moving, what is stuck.','meta-sales':'Store sales sent to Meta.',whatsapp:'Customer updates.',team:'Approvals, cash, payouts.',approvals:'Approve or reject requests.',cash:'Count the drawer.'}[activeTab] || 'Same store data, new layout.'} · {offlineStoreId === 'fc' ? 'FC Road' : 'Baner'}</p>
         </div>
         <div className="d-store-actions">
           {!(access.teamRole && access.allowedStores.length < 2) && (
-            <div className="d-segmented" role="tablist" aria-label="Choose store">
-              <button type="button" role="tab" aria-selected={offlineStoreId === 'fc'} className={offlineStoreId === 'fc' ? 'd-seg-active' : ''} onClick={() => switchStore('fc')}>FC Road</button>
-              <button type="button" role="tab" aria-selected={offlineStoreId === 'br'} className={offlineStoreId === 'br' ? 'd-seg-active' : ''} onClick={() => switchStore('br')}>Baner</button>
+            <div className="px-seg" role="tablist" aria-label="Choose store">
+              <button type="button" role="tab" aria-selected={offlineStoreId === 'fc'} className={offlineStoreId === 'fc' ? 'on' : ''} onClick={() => switchStore('fc')}>FC Road</button>
+              <button type="button" role="tab" aria-selected={offlineStoreId === 'br'} className={offlineStoreId === 'br' ? 'on' : ''} onClick={() => switchStore('br')}>Baner</button>
             </div>
           )}
           <div className="d-hero-buttons">

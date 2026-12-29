@@ -131,7 +131,7 @@ export default function OnlineSkuMaster({ onDataChanged }: { onDataChanged?: () 
 
   return <section className="space-y-4 text-white">
     <header>
-      <h2 className="text-xl font-bold">Online Product &amp; SKU Master</h2>
+      <h2 className="px-dup-title">Online Product &amp; SKU Master</h2>
       <p className="mt-1 text-sm text-gray-300">Shopify SKUs are the standard. Match existing online products, then map FBA seller SKUs to each size.</p>
       <p className="mt-2 text-xs text-amber-200">Online Readymades only. Reviewed listings can share one existing stock item. No physical inventory merging, stock movement, barcode replacement, historical bill edits or changes to Master Offline.</p>
     </header>

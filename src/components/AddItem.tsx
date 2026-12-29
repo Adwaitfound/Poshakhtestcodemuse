@@ -287,7 +287,7 @@ export default function AddItem({ onSuccess, onDataChanged, userProfile, vendors
   return (
     <div className="p-6 max-w-2xl mx-auto">
       {physicalLabels.length > 0 && <PhysicalLabelsModal labels={physicalLabels} onClose={() => { setPhysicalLabels([]); onSuccess?.() }} />}
-      <h2 className="text-2xl font-bold text-white mb-6">Add New Item</h2>
+      <h2 className="px-dup-title">Add New Item</h2>
       <div className="mb-6"><ProductCategorySelect value={category} onChange={value => { setCategory(value); setAddItemType(categoryStockType(value)) }} canCreate={['owner', 'admin'].includes(userProfile?.role || '')} /></div>
 
       <form onSubmit={handleAddItem} className="space-y-4">

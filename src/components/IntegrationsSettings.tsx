@@ -492,7 +492,7 @@ export default function IntegrationsSettings({ onImportSuccess = () => {} }: Int
   // ── JSX ──────────────────────────────────────────────
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-3xl font-bold mb-8">Integrations &amp; Sync Settings</h1>
+      <h1 className="px-dup-title">Integrations &amp; Sync Settings</h1>
 
       {/* Message Alert */}
       {message && (

@@ -789,7 +789,7 @@ export default function Vendors({
             {/* Header */}
             <div className="flex justify-between items-center">
                 <div>
-                    <h2 className="text-2xl font-bold text-white">Vendor Management</h2>
+                    <h2 className="px-dup-title">Vendor Management</h2>
                     <p className="text-sm text-lime-glow/70 mt-1">Track suppliers and fabric sources</p>
                 </div>
                 <button

@@ -231,7 +231,7 @@ export default function SalesTrends({ allOrders = [], inventoryItems = [], produ
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          <h2 className="px-dup-title">
             <TrendingUp className="w-6 h-6 text-lime-glow" />
             Sales Trends
           </h2>

@@ -136,13 +136,9 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
   const selectedLabel = DIVISIONS.find(d => d.id === division)?.label || 'All'
 
   return (
-    <div className="money-truth-mobile mx-auto w-full min-w-0 max-w-full space-y-4 overflow-x-clip pb-[calc(6rem+env(safe-area-inset-bottom))] sm:max-w-3xl">
-      <div>
-        <h2 className="text-2xl font-extrabold text-white">Money Truth</h2>
-        <p className="mt-1 text-sm text-gray-400">Profit first. Tap a section to open it.</p>
-      </div>
+    <div className="money-truth-mobile px-money mx-auto w-full min-w-0 max-w-[430px] overflow-x-clip">
 
-      <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4" role="tablist" aria-label="Money Truth sections">
+      <div className="px-seg" role="tablist" aria-label="Money Truth sections">
         {([
           ['truth', 'Truth'],
           ['bank', 'Bank'],
@@ -150,7 +146,7 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
           ['insights', 'Insights'],
         ] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
-            className={`min-h-14 rounded-2xl px-2 py-3 text-base font-extrabold touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300 active:scale-[0.98] ${view === id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+            className={view === id ? 'on' : ''}>
             {label}
           </button>
         ))}
@@ -187,15 +183,15 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
 
       {view === 'truth' && (<>
 
-      <div className="grid grid-cols-3 gap-2 min-[480px]:grid-cols-4">
+      <div className="px-seg">
         {[7, 30, 90].map(d => (
           <button key={d} type="button" onClick={() => setDays(d)}
-            className={`min-h-14 rounded-2xl px-2 py-3 text-base font-extrabold touch-manipulation active:scale-[0.98] ${days === d ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-200'}`}>
+            className={days === d ? 'on' : ''}>
             {d} days
           </button>
         ))}
         <button type="button" onClick={() => void load(true)}
-          className="col-span-3 min-h-14 rounded-2xl border border-gray-600 bg-gray-900 px-4 py-3 text-base font-extrabold text-gray-200 touch-manipulation active:scale-[0.98] min-[480px]:col-span-1">Refresh</button>
+          >Refresh</button>
       </div>
 
       {loading && <p className="py-10 text-center text-lime-300">Loading…</p>}
@@ -204,10 +200,10 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
       {data && !loading && (
         <>
           {/* Division picker */}
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Division">
+          <div className="px-seg px-seg-scroll" aria-label="Division">
             {DIVISIONS.map(d => (
               <button key={d.id} type="button" onClick={() => setDivision(d.id)}
-                className={`min-h-12 shrink-0 rounded-full px-4 py-2.5 text-sm font-extrabold touch-manipulation active:scale-[0.98] ${division === d.id ? 'bg-lime-400 text-black' : 'border border-gray-600 bg-gray-900 text-gray-100'}`}>
+                className={division === d.id ? 'on' : ''}>
                 {d.label}
               </button>
             ))}
@@ -220,27 +216,36 @@ export default function MoneyTruth({ inventoryItems = [], allOrders = [] }: { in
             </p>
           )}
 
-          {/* Big simple summary */}
-          <section className="min-w-0 rounded-3xl border-2 border-lime-400/60 bg-gray-900 p-4 sm:p-5">
-            <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{selectedLabel} · last {days} days</p>
-            <p className="mt-2 break-words text-[clamp(2rem,11vw,2.75rem)] font-extrabold leading-none tabular-nums text-white">{inr(selected.revenue)}</p>
-            <p className="text-sm text-gray-400">revenue · {selected.orders} orders · avg bill {inr(selected.avgBill)}</p>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <div className="rounded-2xl bg-gray-950 p-3">
-                <p className={`break-words text-xl font-extrabold tabular-nums ${selected.predictedContribution >= 0 ? 'text-lime-300' : 'text-red-300'}`}>{inr(selected.predictedContribution)}</p>
-                <p className="mt-0.5 text-xs text-gray-400">predicted profit{selected.adsAllocated > 0 ? ' after ads' : ''}</p>
-              </div>
-              <div className="rounded-2xl bg-gray-950 p-3">
-                <p className={`break-words text-xl font-extrabold tabular-nums ${selected.verified ? 'text-lime-300' : 'text-amber-300'}`}>{pct(selected.costCoveragePct)}</p>
-                <p className="mt-0.5 text-xs text-gray-400">orders with known cost</p>
-              </div>
+          {/* Prototype Money Truth: lime hero, black cost card, division rows */}
+          <div className="px-card px-hero">
+            <div className="px-label">Revenue · {selectedLabel} · last {days} days</div>
+            <div className="px-big" style={{fontSize:56}}>{inr(selected.revenue)}</div>
+            <span className="px-pill">{selected.orders} orders · avg bill {inr(selected.avgBill)}</span>
+            <div className="px-stats">
+              <div><b className={selected.predictedContribution >= 0 ? '' : 'px-red'}>{inr(selected.predictedContribution)}</b><span>Predicted profit{selected.adsAllocated > 0 ? ' after ads' : ''}</span></div>
+              <div><b>{pct(selected.costCoveragePct)}</b><span>Cost known</span></div>
             </div>
-            <p className="mt-3 text-xs leading-5 text-gray-500">
-              Known cost {inr(selected.knownCost)}
-              {selected.predictedCost > 0 ? ` · predicted cost ${inr(selected.predictedCost)} (60–70% margin)` : ''}
-              {selected.adsAllocated > 0 ? ` · ads ${inr(selected.adsAllocated)}` : ''}
-            </p>
-          </section>
+          </div>
+          <div className="px-card px-black">
+            <div className="px-label px-lime">Cost known</div>
+            <div className="px-big">{pct(selected.costCoveragePct)} only</div>
+            <div className="px-bar"><i style={{width:`${Math.min(100,Math.max(0,selected.costCoveragePct))}%`}} /></div>
+            <small style={{color:'rgba(255,255,255,.65)'}}>{selected.verified ? 'Verified — actual costs complete.' : 'Unverified until actual costs reach 95%.'} Known cost {inr(selected.knownCost)}{selected.predictedCost > 0 ? ` · predicted ${inr(selected.predictedCost)} (60–70% margin)` : ''}{selected.adsAllocated > 0 ? ` · ads ${inr(selected.adsAllocated)}` : ''}</small>
+          </div>
+          <div className="px-card">
+            {divisionCards.filter(d=>['fc','baner','online'].includes(d.id)).map(d=>(
+              <button key={d.id} type="button" onClick={()=>setDivision(d.id)} className="px-row px-row-btn">
+                <span className="px-row-main"><b>{d.label}</b><small>{d.orders} orders · {pct(d.costCoveragePct)} cost known</small></span>
+                <span className={`px-num ${d.id==='online' && d.contribution<0 ? 'red' : ''}`}>{inr(d.revenue)}</span>
+              </button>
+            ))}
+          </div>
+          <h3 className="px-h3">Needs you</h3>
+          <div className="px-card">
+            <div className="px-row"><span className="px-row-main"><b>Myntra gap</b><small>Settled, not in IDFC (Aug–Nov)</small></span><span className="px-num red">{data.myntraReconciliation ? inr(data.myntraReconciliation.totals.settledMinusBankAugNov) : '—'}</span></div>
+            <div className="px-row"><span className="px-row-main"><b>Uncosted bills</b><small>Offline bills to cost</small></span><span className="px-num">{data.costQueue?.offlineUncostedBills || 0}</span></div>
+            <div className="px-row"><span className="px-row-main"><b>Predicted cost</b><small>60–70% margin</small></span><span className="px-num">Labelled</span></div>
+          </div>
 
           {/* All divisions at a glance */}
           <Section title="All divisions" sub="FC, Baner, Online and combinations">

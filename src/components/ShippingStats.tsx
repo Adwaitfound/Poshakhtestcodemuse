@@ -62,7 +62,7 @@ export default function ShippingStats() {
   const currentPage = Math.min(page, pageCount - 1)
   return <section className="space-y-5 text-white">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="text-xl font-bold">Shipping Stats</h2><p className="mt-1 text-sm text-gray-300">All imported Readymade orders, grouped by shipping status. No stock or order edits from this screen.</p></div>
+      <div><h2 className="px-dup-title">Shipping Stats</h2><p className="mt-1 text-sm text-gray-300">All imported Readymade orders, grouped by shipping status. No stock or order edits from this screen.</p></div>
       <button disabled={busy} onClick={() => void refresh()} className="min-h-11 rounded-xl bg-lime-400 px-4 font-bold text-black disabled:opacity-40">{busy ? 'Refreshing...' : 'Refresh shipping stats'}</button>
     </header>
     <p className="text-xs text-amber-200">Shiprocket shows the latest callback received per AWB, not a live historical backfill. Orders without callbacks use their saved status; Shopify fulfilled is not proof of courier pickup or delivery. Mixed/partial shipments show individual AWBs below. Refresh to fetch new updates.</p>
@@ -85,6 +85,13 @@ export default function ShippingStats() {
       <label className="text-sm">Platform<select value={platform} onChange={event => { setPlatform(event.target.value); setPage(0) }} className="mt-1 block min-h-11 rounded-lg border border-gray-600 bg-black p-2"><option>All</option>{platforms.map(value => <option key={value}>{value}</option>)}</select></label>
     </div>
     {snapshot && <>
+      {(() => { const total=Math.max(1,scoped.length); const del=counts.get('Delivered')||0; const transit=(counts.get('In transit')||0)+(counts.get('Out for delivery')||0)+(counts.get('Picked up')||0); const rto=counts.get('Returns / RTO')||0; const dp=Math.round(del/total*100), tp=Math.round(transit/total*100), rp=Math.round(rto/total*100); return (
+      <div className="px-card">
+        <div className="px-donut" style={{background:`conic-gradient(#5da130 0 ${dp}%,#cef17b ${dp}% ${dp+tp}%,#222 ${dp+tp}%)`}}><i>{dp}%<br/>delivered</i></div>
+        <div className="px-row"><span className="px-row-main"><b>Delivered</b><small>{del} orders</small></span><span className="px-num green">{dp}%</span></div>
+        <div className="px-row"><span className="px-row-main"><b>In transit</b><small>{transit} orders</small></span><span className="px-num">{tp}%</span></div>
+        <div className="px-row"><span className="px-row-main"><b>RTO</b><small>{rto} orders</small></span><span className="px-num red">{rp}%</span></div>
+      </div>) })()}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Shipping status totals">
         {['All', ...SHIPPING_STAGES].map(value => <button key={value} aria-pressed={stage === value} onClick={() => { setStage(value); setPage(0) }} className={`min-h-20 rounded-xl border p-3 text-left ${stage === value ? 'border-lime-400 bg-emerald-950' : 'border-gray-700 bg-gray-950'}`}>
           <span className="block text-xs text-gray-300">{value === 'All' ? 'All orders' : value}</span><strong className="mt-1 block text-2xl">{value === 'All' ? scoped.length : counts.get(value) || 0}</strong>

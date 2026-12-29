@@ -1023,7 +1023,7 @@ export default function Samples({ userProfile, vendors = [] }: SamplesProps) {
       {/* Header */}
       <div className="flex justify-between items-center mb-2">
         <div>
-          <h2 className="text-2xl font-bold text-white">Sample Inventory</h2>
+          <h2 className="px-dup-title">Sample Inventory</h2>
           <p className="text-xs text-gray-400 mt-1">Review samples before adding to main inventory</p>
         </div>
         <button onClick={() => setShowAddModal(true)}

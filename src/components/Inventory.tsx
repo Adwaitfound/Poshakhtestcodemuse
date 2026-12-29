@@ -1297,7 +1297,7 @@ export default function Inventory({
             )}
 
             <div className="flex justify-between items-center mb-2">
-                <h2 className="text-2xl font-bold text-white">Inventory</h2>
+                <h2 className="px-dup-title">Inventory</h2>
                 <div className="flex items-center gap-2">
                     {onBulkGenerateSKUs && (
                         <button

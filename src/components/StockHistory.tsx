@@ -73,7 +73,7 @@ export default function StockHistory() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <div><h2 className="text-xl font-bold text-white">Stock History</h2><p className="text-xs text-gray-400">Every add, transfer, receipt, sale and correction across all locations.</p></div>
+        <div><h2 className="px-dup-title">Stock History</h2><p className="text-xs text-gray-400">Every add, transfer, receipt, sale and correction across all locations.</p></div>
         <button type="button" title="Refresh" aria-label="Refresh history" disabled={loading} onClick={() => void load()} className="flex h-11 w-11 items-center justify-center text-gray-300 disabled:opacity-50"><RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} /></button>
       </div>
 
