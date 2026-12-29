@@ -204,7 +204,7 @@ export function mapOrder(o: ShopifyOrder): Record<string, unknown> {
 import { findOutfitByTitle } from './match-inventory'
 import { syncTailorOrderStock } from './tailor-order-stock'
 
-export async function upsertShopifyRow(supabaseAdmin: Any, row: Record<string, unknown>): Promise<'inserted' | 'updated' | 'skipped'> {
+export async function upsertShopifyRow(supabaseAdmin: Any, row: Record<string, unknown>, retriedAfterDuplicate = false): Promise<'inserted' | 'updated' | 'skipped'> {
   const shopifyId = row.shopifyOrderId as string
   const normalizedOrderNumber = (row.orderNumber as string) || ''
   const hashedOrderNumber = `#${normalizedOrderNumber}`
@@ -299,7 +299,16 @@ export async function upsertShopifyRow(supabaseAdmin: Any, row: Record<string, u
     return 'updated'
   } else {
     const { error } = await supabaseAdmin.from('production_orders').insert(row)
-    if (error) { console.error('upsert insert failed', shopifyId, error); return 'skipped' }
+    if (error) {
+      // Duplicate/concurrent webhook deliveries can both pass the existence
+      // check above; one insert wins and the other hits the unique key
+      // (23505). That is idempotent, not a failure: re-fetch and take the
+      // normal update path once, without logging an error.
+      if ((error as { code?: string }).code === '23505' && !retriedAfterDuplicate) {
+        return upsertShopifyRow(supabaseAdmin, row, true)
+      }
+      console.error('upsert insert failed', shopifyId, error); return 'skipped'
+    }
 
     await syncTailorOrderStock(supabaseAdmin, row, true)
     return 'inserted'
