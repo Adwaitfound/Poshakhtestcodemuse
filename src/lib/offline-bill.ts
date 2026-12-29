@@ -221,6 +221,12 @@ export function resolveAddonNames(type: string | undefined, charge: number, inst
     if (exact.length === 1) return exact[0]
     const fromNotes = exact.filter(names => names.every(mentioned))
     if (fromNotes.length === 1) return fromNotes[0]
+    // Prefer the fewest add-ons: a single exact match (e.g. Lining ₹350)
+    // is the actual name staff charged, not a multi-item combination that
+    // happens to total the same amount.
+    const fewest = Math.min(...exact.map(names => names.length))
+    const simplest = exact.filter(names => names.length === fewest)
+    if (simplest.length === 1) return simplest[0]
     const named = entries.filter(([name]) => mentioned(name))
     if (named.length && Math.abs(named.reduce((sum, [, price]) => sum + Number(price), 0) - charge) < 0.01) return named.map(([name]) => name)
   }

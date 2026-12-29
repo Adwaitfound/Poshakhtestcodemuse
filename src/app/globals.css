@@ -3026,3 +3026,59 @@ button:hover:not(:disabled){scale:none !important;transform:none}
 .d-store-actions{width:100%;justify-items:stretch}
 .d-store-actions .px-seg{width:100%;height:48px;margin:0}
 .d-store-actions .d-hero-buttons{justify-content:flex-start}
+
+/* ===== Screenshot batch 30 Dec: layout / visibility / edit height =====
+   Root causes: legacy rainbow rules turned offline cards dark green/black
+   while text flips made titles dark; pill rule ovalled customer cards;
+   checkout sheet capped at 96dvh with tall header+steps+footer and
+   step pills wider than the phone, clipping content left/right. */
+/* Offline cards: prototype white 24px cards, readable text everywhere */
+.d-offline :is(div,article,button)[class*="rounded-2xl"]{background:#fff !important;color:#111 !important;border-radius:24px !important;border-color:rgba(16,23,19,.1) !important;box-shadow:0 14px 32px -20px rgba(0,0,0,.55)}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] :is(strong,h3,h4){color:#111 !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] :is(p,span,small){color:#43534a !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] :is(.text-white,.font-bold){color:#111 !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] :is(.text-amber-200,.text-amber-300){color:#92580a !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] :is(.text-sky-200,.text-sky-300){color:#075985 !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] :is(.text-red-200,.text-red-300){color:#b42318 !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] [class*="bg-emerald-900"]{background:#eef7dc !important;color:#365c12 !important}
+.d-offline :is(div,article,button)[class*="rounded-2xl"] [class*="bg-sky-950"]{background:#e0f2fe !important;color:#075985 !important;border-color:#bae6fd !important}
+/* Filter chips on black canvas must be visible */
+.d-offline button[class*="rounded-full"]:not([class*="bg-lime"]){background:#1d1d1d !important;color:#fff !important;border:1px solid rgba(255,255,255,.28) !important}
+.d-offline :is(div,article)[class*="rounded-2xl"] button[class*="rounded-full"]:not([class*="bg-lime"]){background:#173d12 !important;color:#fff !important;border-color:#173d12 !important}
+.d-offline :is(.text-gray-400,.text-emerald-200,.text-emerald-300){color:rgba(255,255,255,.72) !important}
+.d-offline label.text-amber-200{color:#fcd34d !important}
+/* Batch scan sheet */
+.px-batch-scan{background:#fff !important;color:#111 !important}
+.px-batch-scan :is(h3,p,li){color:#111 !important}
+.px-batch-scan header p,.px-batch-scan>p{color:#43534a !important}
+.px-batch-scan header button{flex:0 0 auto;white-space:nowrap;height:44px;padding:0 16px;border:1px solid rgba(16,23,19,.18) !important;color:#111 !important;background:#f4f4ef !important}
+.px-batch-scan [role="status"]{background:#f4f4ef !important;color:#111 !important;border-radius:18px}
+.px-batch-scan button:disabled{opacity:.55}
+@media(max-width:767px){
+  /* Edit/new bill: full-height sheet, compact chrome, no clipping */
+  .d-checkout-backdrop{align-items:stretch !important;padding:0 !important}
+  .d-checkout-sheet,.order-detail-reference{width:100% !important;max-width:100% !important;height:100dvh !important;max-height:100dvh !important;border-radius:0 !important;box-sizing:border-box}
+  .d-checkout-sheet *,.order-detail-reference *{box-sizing:border-box}
+  .d-sheet-handle{display:none}
+  .d-checkout-sheet>header,.order-detail-reference>header{padding:calc(10px + env(safe-area-inset-top)) 16px 8px !important;gap:10px}
+  .d-checkout-title,.order-detail-reference>header h2{font-size:28px !important;line-height:1.05}
+  .checkout-draft-actions{padding:0 12px 8px !important}
+  .checkout-draft-actions button{min-height:40px !important;padding:8px 10px !important;font-size:13px;white-space:nowrap}
+  .d-checkout-sheet :is(.tailoring-flow-nav,.product-flow-nav){margin:8px 12px 0 !important;gap:6px}
+  .d-checkout-sheet :is(.tailoring-flow-nav,.product-flow-nav) button{min-height:40px !important;padding:6px 2px !important;font-size:11px !important;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
+  .tailoring-garment-tabs{padding:8px 12px 0 !important}
+  .checkout-content{padding:12px !important;overflow-x:hidden !important}
+  .checkout-content :is(section,div,article,details){max-width:100%}
+  .product-step-heading{margin-bottom:10px !important}
+  .product-step-kicker{color:#527a1f !important;background:#eef7dc !important;padding:4px 8px;border-radius:999px}
+  .d-ui .checkout-reference .product-step-heading h3,.checkout-step-title h3{font-size:30px !important;line-height:1.08}
+  .d-checkout-sheet footer,.order-detail-reference>footer{padding:10px 12px calc(10px + env(safe-area-inset-bottom)) !important}
+  .d-checkout-sheet footer p,.order-detail-reference>footer p{font-size:12px;line-height:1.35}
+  .checkout-reference footer .checkout-primary-action,.order-detail-reference footer button:last-child{min-height:52px !important;padding:12px 16px !important;color:#102b0d !important}
+  .checkout-reference footer .checkout-primary-action :is(span,strong){color:#102b0d !important}
+  .d-checkout-sheet :is(.material-own,.material-tile){width:100%;max-width:100%;border-radius:18px !important}
+  .order-detail-tabs{margin:8px 12px 0}
+  .order-detail-tabs button{min-height:48px;padding:8px 10px !important}
+  .order-detail-tabs button span{color:inherit !important;opacity:.78}
+  .order-detail-reference .product-step-heading h3{font-size:30px !important}
+}
