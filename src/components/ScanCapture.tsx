@@ -1,16 +1,19 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Camera, ScanLine } from 'lucide-react'
 import { scannerCameraError } from '@/lib/scanner-camera'
 
 export type ScanHandler = (value: string) => void | boolean | Promise<void | boolean>
 
-export default function ScanCapture({ onScanned, onDecoded, camera = true, disabled=false }: {
+export default function ScanCapture({ onScanned, onDecoded, camera = true, disabled=false, middle }: {
   onScanned: ScanHandler
   onDecoded?: (value: string) => void
   camera?: boolean
   disabled?:boolean
+  // Rendered between the scanbox and the manual input, matching the
+  // approved prototype order: scanbox → mode segmented → input → look up.
+  middle?: ReactNode
 }) {
   const containerId = `scan-${useId().replace(/:/g, '')}`
   const handlerRef = useRef(onScanned)
@@ -85,7 +88,9 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
         // short scan box suits CODE_128 labels; fps 10 reduces motion blur.
         const scanConfig = {
           fps: 10,
-          qrbox: (width: number, height: number) => ({ width: Math.floor(Math.min(width * 0.94, 680)), height: Math.floor(Math.min(height * 0.45, 240)) }),
+          // Match the approved lime frame (left/right 12%, top/bottom 22%
+          // of the 230px scanbox) so what staff see is what decodes.
+          qrbox: (width: number, height: number) => ({ width: Math.floor(width * 0.76), height: Math.floor(height * 0.56) }),
           disableFlip: false,
         }
         const onDecode = (value: string) => { if (active) void submitRef.current(value) }
@@ -149,32 +154,36 @@ export default function ScanCapture({ onScanned, onDecoded, camera = true, disab
   }
 
   return (
-    <div className="w-full space-y-3">
-      <button type="button" disabled={photoBusy || disabled || cameraState === 'starting'} aria-pressed={cameraEnabled} onClick={() => {
+    <div className="px-scancapture w-full space-y-3">
+      {camera && <div className="px-scanbox">
+        <div id={containerId} hidden={!cameraEnabled} className="px-scan-viewport" />
+        {!cameraEnabled && <span className="px-scan-placeholder">Point camera at barcode</span>}
+        <div className="px-scanline" aria-hidden="true" />
+      </div>}
+      {camera && <button type="button" disabled={photoBusy || disabled || cameraState === 'starting'} aria-pressed={cameraEnabled} onClick={() => {
         setCameraError('')
         setCameraState(cameraEnabled ? 'idle' : 'starting')
         setCameraEnabled(previous => !previous)
-      }} className="flex min-h-11 items-center gap-2 rounded-lg border border-emerald-700 px-3 text-sm text-emerald-200"><Camera className="h-4 w-4" />{cameraEnabled ? 'Stop camera' : cameraState === 'failed' ? 'Retry camera' : 'Start camera'}</button>
-      {cameraState === 'starting' && <p role="status" className="text-sm text-emerald-200">Allow camera access when prompted. Waiting for camera...</p>}
-      {cameraState === 'running' && cameraEnabled && <p role="status" className="text-sm text-emerald-200">Camera on — hold the barcode inside the box, flat and well lit.</p>}
-      <div id={containerId} hidden={!cameraEnabled} className="min-h-[230px] w-full overflow-hidden rounded-lg bg-black [&_video]:!w-full" />
-      {cameraError && <p role="alert" className="text-sm text-red-300">{cameraError}</p>}
-      {!cameraEnabled && <div className="space-y-1">
-        <button type="button" disabled={photoBusy || busy || disabled} onClick={() => photoInputRef.current?.click()} className="min-h-11 rounded-lg border border-emerald-700 px-3 text-sm text-emerald-200">{photoBusy ? 'Reading barcode photo...' : 'Scan with phone camera photo'}</button>
-        <p className="text-xs text-emerald-300">If Chrome blocks live scanning, use the phone camera instead. Barcode photos are decoded on this device, not uploaded.</p>
-      </div>}
+      }} className="px-scan-cta"><Camera className="h-4 w-4" />{cameraEnabled ? 'Stop camera' : cameraState === 'failed' ? 'Retry camera' : 'Start camera'}</button>}
+      {cameraState === 'starting' && <p role="status" className="px-scan-status">Allow camera access when prompted. Waiting for camera...</p>}
+      {cameraState === 'running' && cameraEnabled && <p role="status" className="px-scan-status">Camera on — hold the barcode inside the box, flat and well lit.</p>}
+      {cameraError && <p role="alert" className="px-scan-error">{cameraError}</p>}
+      {middle}
       <input ref={photoInputRef} aria-label="Barcode camera photo" type="file" accept="image/*" capture="environment" className="hidden" onChange={event => {
         const file = event.currentTarget.files?.[0]
         event.currentTarget.value = ''
         if (file) void scanPhoto(file)
       }} />
       <div id={`${containerId}-photo`} hidden />
-      <form className="flex gap-2" onSubmit={event => { event.preventDefault(); if (!busyRef.current) { void submit(input); setInput('') } }}>
-        <input aria-label="Barcode or scanner input" disabled={disabled} autoFocus={!camera} value={input} onChange={event => setInput(event.target.value)} placeholder="Scan, type or paste code" className="min-h-12 min-w-0 flex-1 rounded-lg border border-emerald-700 bg-gray-950 px-3 text-base text-white" />
-        <button type="submit" disabled={busy || disabled || !input.trim()} title="Read barcode" aria-label="Read barcode" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-lime-400 text-emerald-950 disabled:opacity-50"><ScanLine className="h-5 w-5" /></button>
+      <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (!busyRef.current) { void submit(input); setInput('') } }}>
+        <input aria-label="Barcode or scanner input" disabled={disabled} autoFocus={!camera} value={input} onChange={event => setInput(event.target.value)} placeholder="Or type barcode / SKU" className="px-scan-input" />
+        <button type="submit" disabled={busy || disabled || !input.trim()} className="px-scan-cta px-scan-cta-lime"><ScanLine className="h-5 w-5" />Look up barcode</button>
       </form>
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-      {lastRead && <p role="status" className="break-all text-xs text-emerald-200">{busy ? 'Validating' : 'Read'}: {lastRead}</p>}
+      {camera && !cameraEnabled && <div className="px-scan-card">
+        <button type="button" disabled={photoBusy || busy || disabled} onClick={() => photoInputRef.current?.click()} className="px-scan-cardrow"><span><b>{photoBusy ? 'Reading barcode photo...' : 'Scan with phone camera photo'}</b><small>Fallback if live camera fails · decoded on this device, not uploaded</small></span><span aria-hidden="true">→</span></button>
+      </div>}
+      {error && <p role="alert" className="px-scan-error">{error}</p>}
+      {lastRead && <p role="status" className="px-scan-status break-all">{busy ? 'Validating' : 'Read'}: {lastRead}</p>}
     </div>
   )
 }

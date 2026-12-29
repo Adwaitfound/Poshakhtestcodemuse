@@ -2960,9 +2960,11 @@ body.d-ui{background:#111 !important;font-family:var(--font-manrope),system-ui,s
 .d-main[data-tab="stock_history"] :is(ol,ul) :is(.text-gray-400,.text-gray-500){color:rgba(0,0,0,.52) !important}
 .px-scan-title{font-size:52px !important;line-height:.95 !important}
 .px-scan-wrap{max-width:430px !important}
-.px-scanbox-wrap{position:relative;border-radius:26px;overflow:hidden;background:linear-gradient(160deg,#173d12,#000);padding:18px}
-.px-scanbox-wrap:before{content:"";position:absolute;left:12%;right:12%;top:12%;bottom:12%;border:3px solid #cef17b;border-radius:22px;pointer-events:none;z-index:2}
-.px-scanbox-wrap .px-scanline{top:26%}
+/* Scanner: frame + scan line live only inside the 230px camera box */
+.px-scan-viewport{position:absolute;inset:0}
+.px-scan-viewport video{width:100% !important;height:100% !important;object-fit:cover}
+.px-scan-viewport #qr-shaded-region{display:none !important}
+.px-scan-placeholder{display:inline-flex;align-items:center;gap:8px}
 .px-tab-icon{display:none !important}
 .d-offline-tabs button{border:1px solid rgba(255,255,255,.22) !important;background:rgba(255,255,255,.09) !important;color:#fff !important;border-radius:999px !important;padding:10px 14px !important;font-size:13px !important;font-weight:800 !important;min-height:0 !important}
 .d-offline-tabs button[aria-current="page"]{background:#cef17b !important;color:#102b0d !important}
@@ -2979,3 +2981,17 @@ button:hover:not(:disabled){scale:none !important;transform:none}
 *{transition:none !important}
 .px-card,.px-seg button,.d-mobile-nav button,.px-cta,.px-chip,.px-morelink{transition:transform .18s ease,background-color .18s ease !important}
 @media(prefers-reduced-motion:reduce){.px-scanline{animation:none !important}}
+/* Scanner controls = approved prototype .cta/.search/.card values */
+.px-scan-cta{width:100%;border:0;background:#173d12;color:#fff;font:inherit;font-weight:800;border-radius:999px;padding:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.px-scan-cta:disabled{opacity:.5}
+.px-scan-cta-lime{background:#cef17b;color:#102b0d}
+.px-scan-input{width:100%;border:0;border-radius:999px;padding:16px 18px;font:inherit;font-size:16px;outline:none;background:#fff;color:#111;box-sizing:border-box}
+.px-scan-select{width:100%;min-height:52px;border:0;border-radius:999px;padding:0 18px;font:inherit;font-size:16px;background:#fff;color:#111}
+.px-scan-status{font-size:14px;color:rgba(255,255,255,.68);margin:0}
+.px-scan-error{font-size:14px;color:#fca5a5;margin:0}
+.px-scan-card{background:#fff;border-radius:28px;padding:8px 20px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.px-scan-cardrow{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;background:none;border:0;font:inherit;text-align:left;padding:12px 0;cursor:pointer;color:#111}
+.px-scan-cardrow b{display:block;font-size:15px}
+.px-scan-cardrow small{display:block;color:rgba(0,0,0,.52);font-size:12px;margin-top:2px}
+.px-scanbox #qr-shaded-region{display:none !important}
+.px-scancapture{font-family:var(--font-manrope),system-ui,sans-serif}
