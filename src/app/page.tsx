@@ -555,13 +555,13 @@ export default function HomePage() {
 
           {/* Brand: Poshakh logo */}
           <div className="flex items-center gap-2 shrink-0">
-            <img src="/poshakh-logo.png" alt="Poshakh" className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white p-0.5 shadow" />
-            <span className="hidden md:inline text-sm font-extrabold text-white tracking-tight">Poshakh</span>
+            <span className="d-brand">Poshakh</span>
+            <span className="d-live-badge">LIVE · REAL DATA</span>
           </div>
 
           {/* Center: Store Mode Toggle (admin only) */}
           {userProfile.role === 'admin' && (
-            <div className="flex items-center bg-black/30 rounded-2xl p-1 gap-0.5 shrink-0">
+            <div className="d-mode-chips flex items-center gap-2 shrink-0 overflow-x-auto">
               <button
                 onClick={() => switchStoreMode('readymade')}
                 title="Readymade Store"
@@ -708,7 +708,7 @@ export default function HomePage() {
           </React.Suspense>
         ) : (
           <>
-        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Online','Revenue, ads and what needs you today.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><p className="d-eyebrow">Poshakh · Online</p><h1>{h[0]}</h1><p>{h[1]}</p></section>) })()}
+        {storeMode === 'readymade' && (() => { const hero: Record<string,[string,string]> = { home:['Today','Online homepage — same information, stacked-card layout.'], inventory:['Inventory','Product cards, sizes and stock — search, filter, tap to open.'], orders:['Orders','New to delivered, one timeline per order.'], vendors:['Vendors','Invoices, payables and fabric orders.'], customers:['Customers','Segments, repeat buyers and order history.'], money_truth:['Money Truth','One truth number, division by division.'], stock_history:['Stock History','Every movement, in and out, as a ledger.'], sku_master:['SKU Master','Dense scan-and-search table.'], shipping_stats:['Shipping','Courier mix, delivery and RTO.'], tailor_floor:['Tailor Floor','Cutting to ready, stage by stage.'], samples:['Samples','Gallery of sample pieces.'], trends:['Trends','Charts and ranked sellers.'], add:['Add Item','Add a product to inventory.'], import:['Integrations','Imports and connected channels.'] }; const h = hero[activeTab] || ['Poshakh','']; return (<section className="d-tab-hero"><h1>{h[0]}</h1><p>{h[1]}</p></section>) })()}
         {['admin', 'owner'].includes(userProfile.role) && !['vendors', 'tailor_floor'].includes(activeTab) && <PurchaseAlerts onOpen={() => setActiveTab('vendors')} />}
         <React.Suspense fallback={<p className="py-10 text-center text-lime-300">Loading…</p>}>
         {activeTab === 'home' && (
@@ -871,13 +871,15 @@ export default function HomePage() {
 
       {storeMode === 'readymade' && !isStaffOnly && (
         <nav aria-label="Mobile app navigation" className="d-mobile-nav lg:hidden">
-          {([['home','Home'],['inventory','Inventory'],['orders','Orders'],['customers','Customers'],['money_truth','Money']] as const).filter(([id]) => id !== 'money_truth' || userProfile.role === 'admin').map(([id,label]) => (
-            <button key={id} type="button" disabled={tailorSavePending} onClick={() => setActiveTab(id)} className={activeTab === id ? 'd-nav-active' : ''}><span>{label}</span></button>
-          ))}
-          {userProfile.role === 'admin' && <button type="button" onClick={() => switchStoreMode('poshakhfc')}><span>Stores</span></button>}
-          <button type="button" onClick={() => setShowMobileMenu(true)}><span>More</span></button>
+          <button type="button" disabled={tailorSavePending} onClick={() => setActiveTab('home')} className={activeTab === 'home' ? 'd-nav-active' : ''}><i>●</i><span>Home</span></button>
+          {userProfile.role === 'admin' && <button type="button" onClick={() => switchStoreMode('poshakhfc')}><i>⌂</i><span>Stores</span></button>}
+          <button type="button" disabled={tailorSavePending} onClick={() => setActiveTab('inventory')} className={activeTab === 'inventory' ? 'd-nav-active' : ''}><i>▦</i><span>Inventory</span></button>
+          <button type="button" disabled={tailorSavePending} onClick={() => setActiveTab('orders')} className={activeTab === 'orders' ? 'd-nav-active' : ''}><i>↗</i><span>Orders</span></button>
+          {userProfile.role === 'admin' && <button type="button" disabled={tailorSavePending} onClick={() => setActiveTab('money_truth')} className={activeTab === 'money_truth' ? 'd-nav-active' : ''}><i>₹</i><span>Money</span></button>}
+          <button type="button" onClick={() => setShowMobileMenu(true)}><i>•••</i><span>More</span></button>
         </nav>
       )}
+      {storeMode === 'readymade' && <a href="/scan" className="d-scan-fab lg:hidden"># Scan</a>}
       {/* Bottom Navigation — Desktop Only */}
       {storeMode === 'readymade' && <nav aria-label="Main app navigation" className="hidden lg:flex fixed bottom-0 left-0 right-0 z-40 bg-black border-t-2 border-lime-glow px-2 sm:px-4 py-2 sm:py-3 justify-around items-center shadow-2xl safe-area-inset-bottom">
         {tabs.map(tab => {

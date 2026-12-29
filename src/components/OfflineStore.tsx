@@ -746,7 +746,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-3 py-3 sm:px-6">
           <img src="/poshakh-logo.png" alt="Poshakh" className="h-9 w-9 shrink-0 rounded-xl bg-white p-0.5" />
           <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
-            <p className="d-brand truncate">Poshakh Stores</p>
+            <p className="d-brand truncate">Poshakh</p><span className="d-live-badge">LIVE · REAL DATA</span>
                 <p className="text-[11px] text-emerald-100">{offlineStoreId === 'fc' ? 'Poshakh FC' : 'Poshakh BR'} · {storeLoading ? 'Loading stock…' : `${fcFabrics.length} stock items`}</p>
           </div>
           {access.teamRole && access.allowedStores.length > 1 && (
@@ -808,7 +808,6 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       <main className="d-main mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6" data-tab={activeTab}>
       <section className="d-store-hero">
         <div>
-          <p className="d-eyebrow">Offline store · {storeLoading ? 'Loading stock…' : `${fcFabrics.length} stock items`}</p>
           <h1>{offlineStoreId === 'fc' ? 'FC Road' : 'Baner'}</h1>
           <p>{activeTab === 'dashboard' ? 'Sales, trials, balance pending and what needs you.' : activeTab === 'fabrics' ? 'Store inventory with images — search, filter, tap a card.' : activeTab === 'orders' ? 'Bills and tailoring orders for this store.' : 'Same store data, new layout.'}</p>
         </div>

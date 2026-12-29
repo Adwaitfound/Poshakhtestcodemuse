@@ -517,10 +517,10 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
     return (
         <div className="home-polish d-home">
             {userRole === 'admin' && (
-                <div className="flex justify-end mb-6">
-                    <div className="bg-white/10 p-1 rounded-full flex text-xs font-semibold border border-white/10 backdrop-blur">
-                        <button onClick={() => setFinancialViewMode('all')} className={`px-5 py-2 rounded-full transition-all font-semibold ${financialViewMode === 'all' ? 'bg-white text-emerald-pine shadow-sm' : 'text-white/60 hover:text-white'}`}>All Time</button>
-                        <button onClick={() => setFinancialViewMode('month')} className={`px-5 py-2 rounded-full transition-all font-semibold ${financialViewMode === 'month' ? 'bg-white text-emerald-pine shadow-sm' : 'text-white/60 hover:text-white'}`}>This Month</button>
+                <div className="mb-4">
+                    <div className="d-seg">
+                        <button onClick={() => setFinancialViewMode('all')} className={financialViewMode === 'all' ? 'd-seg-on' : ''}>All Time</button>
+                        <button onClick={() => setFinancialViewMode('month')} className={financialViewMode === 'month' ? 'd-seg-on' : ''}>This Month</button>
                     </div>
                 </div>
             )}
@@ -532,7 +532,7 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
                         <div>
                             <p className="text-[9px] md:text-xs text-emerald-pine mb-1 md:mb-3 font-medium uppercase tracking-wider">Your Total Revenue</p>
                             {userRole === 'admin' ? (
-                                <h3 className="text-xl md:text-5xl font-bold mb-0.5 md:mb-4 text-emerald-pine line-clamp-2 leading-tight">₹{parseInt(financialMetrics.totalRevenue).toLocaleString()}</h3>
+                                <h3 className="d-big">₹{parseInt(financialMetrics.totalRevenue).toLocaleString()}</h3>
                             ) : (
                                 <h3 className="text-xl md:text-5xl font-bold mb-0.5 md:mb-4 text-emerald-pine leading-tight">{financialMetrics.totalSold}</h3>
                             )}
