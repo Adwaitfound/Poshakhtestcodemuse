@@ -888,7 +888,7 @@ export default function Vendors({
                                             )}
                                             {/* Per-fabric label at bottom */}
                                             <div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
-                                            <div className="absolute bottom-14 left-2 right-2 pointer-events-none">
+                                            <div className="px-on-image absolute bottom-14 left-2 right-2 pointer-events-none">
                                                 <p className="text-[11px] text-white font-semibold truncate drop-shadow">{f.name}</p>
                                                 <p className={`text-[10px] font-bold drop-shadow ${isLow ? 'text-amber-300' : 'text-white/60'}`}>{meters.toFixed(1)}m</p>
                                             </div>
@@ -911,7 +911,7 @@ export default function Vendors({
                             )}
 
                             {/* Vendor name overlay at bottom */}
-                            <div className="absolute bottom-0 inset-x-0 px-2 pb-1.5 pt-3 bg-gradient-to-t from-black/70 to-transparent pointer-events-none z-10">
+                            <div className="px-on-image absolute bottom-0 inset-x-0 px-2 pb-1.5 pt-3 bg-gradient-to-t from-black/70 to-transparent pointer-events-none z-10">
                                 <p className="text-[12px] font-bold text-lime-glow truncate leading-tight">{vendor.name}</p>
                                 <div className="flex items-center gap-1.5 text-[9px] text-white/60 mt-0.5 flex-wrap">
                                     <span className="text-lime-glow/80 font-semibold">{fabricCount}fab</span>

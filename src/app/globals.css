@@ -3082,3 +3082,54 @@ button:hover:not(:disabled){scale:none !important;transform:none}
   .order-detail-tabs button span{color:inherit !important;opacity:.78}
   .order-detail-reference .product-step-heading h3{font-size:30px !important}
 }
+
+/* ===== All sections blue menu + screenshot visibility 30 Dec =====
+   Menu = approved prototype sheet: white, Cormorant title, grey
+   subtitle, pale rows with blue glyph/label/arrow. Sheet was half
+   off-screen: left-1/2 + -translate-x-1/2 was overridden by the
+   d-sheet-up animation transform, so centre with left/right/margin. */
+.px-more-sheet{left:0 !important;right:0 !important;margin-inline:auto !important;transform:none}
+.px-more-sheet .px-morelink{background:#f4f4ef !important;color:#007aff !important;border-radius:20px !important;padding:19px 18px !important;margin:10px 0 !important;font-size:19px !important;font-weight:800 !important;line-height:1.2}
+.px-more-sheet .px-morelink :is(span,svg){color:#007aff !important}
+.px-more-sheet .px-morelink-on{background:#e8f3ff !important;color:#007aff !important;box-shadow:inset 0 0 0 2px #007aff}
+.px-more-sheet .px-morelink:active{background:#e8f3ff !important}
+/* Rainbow stat cards flipped to white: remap pale text colours that
+   were never remapped (indigo/orange/rose/purple/sky/teal). */
+.d-main :is(.text-indigo-100,.text-indigo-200,.text-indigo-300){color:#3730a3 !important}
+.d-main :is(.text-orange-100,.text-orange-200,.text-orange-300){color:#9a3412 !important}
+.d-main :is(.text-rose-100,.text-rose-200,.text-rose-300,.text-pink-100,.text-pink-200,.text-pink-300){color:#9f1239 !important}
+.d-main :is(.text-purple-100,.text-purple-200,.text-purple-300,.text-violet-100,.text-violet-200,.text-violet-300){color:#5b21b6 !important}
+.d-main :is(.text-sky-100,.text-sky-200,.text-sky-300,.text-blue-100,.text-blue-200,.text-blue-300){color:#075985 !important}
+.d-main :is(.text-teal-100,.text-teal-200,.text-teal-300,.text-cyan-100,.text-cyan-200,.text-cyan-300){color:#115e59 !important}
+.d-main :is(.text-amber-100,.text-yellow-100,.text-yellow-200,.text-yellow-300){color:#92580a !important}
+/* On-image labels stay light (beats text flips + offline white-card rule) */
+.d-ui :is(.d-main,.d-offline) .px-on-image,.d-ui :is(.d-main,.d-offline) .px-on-image :is(p,span,small,h4,strong){color:#fff !important;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+.d-ui :is(.d-main,.d-offline) .px-on-image :is(.text-lime-200,.text-lime-300,.text-lime-glow,.text-emerald-200,.text-emerald-300){color:#cef17b !important}
+.d-ui :is(.d-main,.d-offline) .px-on-image :is(.text-amber-200,.text-amber-300,.text-orange-300){color:#fcd34d !important}
+.d-ui :is(.d-main,.d-offline) .px-on-image :is(.text-red-200,.text-red-300,.text-rose-200){color:#fda4af !important}
+.d-ui :is(.d-main,.d-offline) .px-on-image [class*="bg-purple-900"]{background:#14532d !important;color:#fff !important;border-color:transparent !important}
+/* Product/vendor image cards: dark backing, never white-blank */
+.d-ui :is(.d-main,.d-offline) .px-product-card{background:#111 !important;border-radius:24px !important}
+.d-main[data-tab="vendors"] div[class*="aspect-square"]{background:#111 !important;border-radius:24px !important}
+/* Image buttons must not pill/oval (product detail photo) */
+.d-ui :is(.d-main,.d-offline) button:has(>img){border-radius:24px !important;overflow:hidden}
+.d-ui :is(.d-main,.d-offline) button:has(>img)>img{border-radius:24px !important}
+/* Offline detail stat/SKU boxes: pale card, readable, not oval */
+.d-offline div[class*="bg-emerald-950"]{background:#f4f4ef !important;border-radius:20px !important;border-color:rgba(16,23,19,.1) !important}
+.d-offline div[class*="bg-emerald-950"] :is(p,span){color:#43534a !important}
+.d-offline div[class*="bg-emerald-950"] :is(.text-lime-200,.text-lime-300,.text-xl,.font-black){color:#14532d !important}
+.d-offline div[class*="bg-emerald-950"] .font-mono{font-size:11px;word-break:break-all}
+/* Receive stock card: pale amber text was invisible on white */
+.d-offline section[aria-label^="Incoming stock"]{background:#fff !important;border-radius:24px !important;border-color:rgba(146,88,10,.35) !important;padding:16px !important}
+.d-offline section[aria-label^="Incoming stock"] h3{color:#92580a !important;font-size:15px;white-space:normal;overflow-wrap:anywhere}
+.d-offline section[aria-label^="Incoming stock"] :is(p,li,span){color:#43534a !important}
+.d-offline section[aria-label^="Incoming stock"] button{color:#92580a !important;border-color:rgba(146,88,10,.5) !important;border-radius:999px !important}
+.d-offline section[aria-label^="Incoming stock"] [role="alert"]{color:#b42318 !important}
+/* Store inventory heading + action buttons on black canvas */
+.d-offline h2{color:#fff !important}
+.d-offline :is(button)[class*="min-h-11"]{border-radius:18px !important;min-height:52px}
+.d-offline button[class*="bg-violet-700"]{background:#173d12 !important;color:#fff !important}
+.d-offline button[class*="bg-amber-900"]{background:#cef17b !important;color:#102b0d !important}
+.d-offline button[class*="bg-purple-700"]{background:#1d1d1d !important;color:#fff !important;border:1px solid rgba(255,255,255,.28) !important}
+.d-offline button[class*="bg-emerald-600"]{background:#14532d !important;color:#fff !important}
+.d-offline button[class*="bg-lime-400"]{background:#cef17b !important;color:#102b0d !important}

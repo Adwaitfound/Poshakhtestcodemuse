@@ -555,6 +555,12 @@ export default function HomePage() {
           : []),
       ]
 
+  // All sections menu: exact approved prototype order, glyphs and labels
+  const menuOrder = ['home', 'inventory', 'orders', 'money_truth', 'stock_history', 'vendors', 'sku_master', 'shipping_stats', 'tailor_floor', 'samples', 'customers', 'trends']
+  const menuGlyphs: Record<string, string> = { home: '●', inventory: '▦', orders: '↗', money_truth: '₹', stock_history: '≡', vendors: '◐', sku_master: '#', shipping_stats: '◎', tailor_floor: '✂', samples: '▧', customers: '♡', trends: '∿' }
+  const menuLabels: Record<string, string> = { money_truth: 'Money', shipping_stats: 'Shipping' }
+  const menuTabs = [...tabs].sort((a, b) => menuOrder.indexOf(a.id) - menuOrder.indexOf(b.id))
+
   const handleLogout = async () => {
     try {
       await logout()
@@ -808,36 +814,37 @@ export default function HomePage() {
             className="absolute inset-0 bg-black/70"
             onClick={() => setShowMobileMenu(false)}
           />
-          <div className="px-more-sheet absolute bottom-0 left-1/2 w-full max-w-[430px] -translate-x-1/2 overflow-y-auto bg-white px-[22px] pb-[34px] pt-[14px] shadow-2xl" style={{borderRadius:"32px 32px 0 0",maxHeight:"86dvh"}}><div className="px-grab" /><h3 style={{color:"#111",fontFamily:"var(--font-cormorant),Georgia,serif",fontSize:32,margin:"0 0 8px",fontWeight:600}}>All tabs</h3>
+          <div className="px-more-sheet absolute bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] overflow-y-auto bg-white px-[22px] pb-[34px] pt-[14px] shadow-2xl" style={{borderRadius:"32px 32px 0 0",maxHeight:"92dvh"}}><div className="px-grab" /><h3 style={{color:"#111",fontFamily:"var(--font-cormorant),Georgia,serif",fontSize:40,lineHeight:1.05,margin:"0 0 10px",fontWeight:600}}>All sections</h3><p style={{color:"rgba(0,0,0,.55)",fontSize:17,lineHeight:1.45,margin:"0 0 18px"}}>Online app + offline stores + scanner — everything in the real app.</p>
             <div>
-              {tabs.map(tab => {
-                const isActive = activeTab === tab.id
-                const Icon = tab.icon
-                return (
-                  <button
-                    key={tab.id}
-                    disabled={tailorSavePending}
-                    onClick={() => { setActiveTab(tab.id); setShowMobileMenu(false) }}
-                    className={`px-morelink ${isActive ? 'px-morelink-on' : ''}`}
-                  >
-                    <span className="flex items-center gap-3"><Icon /><span>{tab.label}</span></span><span aria-hidden="true">→</span>
-                  </button>
-                )
-              })}
-              {userProfile.role === 'admin' && <button type="button" className="px-morelink" onClick={() => { setShowMobileMenu(false); switchStoreMode('poshakhfc') }}><span>⌂ Stores</span><span aria-hidden="true">→</span></button>}
-              <a href="/scan" className="px-morelink" style={{textDecoration:'none'}}><span># Universal Scanner</span><span aria-hidden="true">→</span></a>
-              {userProfile.role === 'admin' && <button type="button" className="px-morelink" onClick={() => { setShowMobileMenu(false); switchStoreMode('fba') }}><span>▦ Amazon FBA</span><span aria-hidden="true">→</span></button>}
-              {userProfile.role === 'admin' && <a href="/ads" className="px-morelink" style={{textDecoration:'none'}}><span>↗ Ads Command</span><span aria-hidden="true">→</span></a>}
-              {!isStaffOnly && <button type="button" className="px-morelink" onClick={() => { setActiveTab('add'); setShowMobileMenu(false) }}><span>+ Add Item</span><span aria-hidden="true">→</span></button>}
+              {menuTabs.slice(0, 1).map(tab => (
+                <button key={tab.id} disabled={tailorSavePending} onClick={() => { setActiveTab(tab.id); setShowMobileMenu(false) }} className={`px-morelink ${activeTab === tab.id ? 'px-morelink-on' : ''}`}>
+                  <span>{menuGlyphs[tab.id]}&nbsp; {menuLabels[tab.id] || tab.label}</span><span aria-hidden="true">→</span>
+                </button>
+              ))}
+              {userProfile.role === 'admin' && <button type="button" className="px-morelink" onClick={() => { setShowMobileMenu(false); switchStoreMode('poshakhfc') }}><span>⌂&nbsp; Stores</span><span aria-hidden="true">→</span></button>}
+              {menuTabs.slice(1).map(tab => (
+                <button
+                  key={tab.id}
+                  disabled={tailorSavePending}
+                  onClick={() => { setActiveTab(tab.id); setShowMobileMenu(false) }}
+                  className={`px-morelink ${activeTab === tab.id ? 'px-morelink-on' : ''}`}
+                >
+                  <span>{menuGlyphs[tab.id]}&nbsp; {menuLabels[tab.id] || tab.label}</span><span aria-hidden="true">→</span>
+                </button>
+              ))}
+              <a href="/scan" className="px-morelink" style={{textDecoration:'none'}}><span>#&nbsp; Universal Scanner</span><span aria-hidden="true">→</span></a>
+              {userProfile.role === 'admin' && <button type="button" className="px-morelink" onClick={() => { setShowMobileMenu(false); switchStoreMode('fba') }}><span>▦&nbsp; Amazon FBA</span><span aria-hidden="true">→</span></button>}
+              {userProfile.role === 'admin' && <a href="/ads" className="px-morelink" style={{textDecoration:'none'}}><span>↗&nbsp; Ads Command</span><span aria-hidden="true">→</span></a>}
+              {!isStaffOnly && <button type="button" className="px-morelink" onClick={() => { setActiveTab('add'); setShowMobileMenu(false) }}><span>+&nbsp; Add Item</span><span aria-hidden="true">→</span></button>}
               <button type="button" onClick={() => { if (batchMode) { setBatchMode(false); setBatchScannedOrders([]); setBatchScanPlatform('auto') } else { setBatchMode(true) } setShowMobileMenu(false) }} className="px-morelink">
-                <span className="flex items-center gap-3"><span aria-hidden="true">#</span><span>{batchMode ? 'Stop Batch Scan' : 'Batch Scan'}</span></span><span aria-hidden="true">→</span>
+                <span>#&nbsp; {batchMode ? 'Stop Batch Scan' : 'Batch Scan'}</span><span aria-hidden="true">→</span>
               </button>
               {!isStaffOnly && userProfile.role === 'admin' && (
                 <button
                   onClick={() => { setActiveTab('import'); setShowMobileMenu(false) }}
                   className={`px-morelink ${activeTab === 'import' ? 'px-morelink-on' : ''}`}
                 >
-                  <span className="flex items-center gap-3"><TableIcon /><span>Integrations</span></span><span aria-hidden="true">→</span>
+                  <span>⚙&nbsp; Integrations</span><span aria-hidden="true">→</span>
                 </button>
               )}
             </div>
