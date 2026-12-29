@@ -515,7 +515,7 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
     }, [financialViewMode, monthAdSpend, allTimeAdSpend, financialMetrics.totalRevenue])
 
     return (
-        <div className="home-polish">
+        <div className="home-polish d-home">
             {userRole === 'admin' && (
                 <div className="flex justify-end mb-6">
                     <div className="bg-white/10 p-1 rounded-full flex text-xs font-semibold border border-white/10 backdrop-blur">
@@ -526,8 +526,8 @@ export default function Dashboard({ allOrders = [], inventoryItems = [], userRol
             )}
 
             {/* Main Balance Card */}
-            <div className="mb-6">
-                <div className="bg-gradient-to-br from-[#E4F9A8] via-lime-glow to-[#B9E86B] p-4 md:p-8 rounded-[28px] shadow-[0_20px_50px_-12px_rgba(206,241,123,0.35)] ring-1 ring-white/40 relative overflow-hidden w-full">
+            <div className="mb-6 d-stack">
+                <div className="d-hero bg-gradient-to-br from-[#E4F9A8] via-lime-glow to-[#B9E86B] p-4 md:p-8 rounded-[28px] shadow-[0_20px_50px_-12px_rgba(206,241,123,0.35)] ring-1 ring-white/40 relative overflow-hidden w-full">
                     <div className="grid grid-cols-2 md:grid-cols-2 gap-2 md:gap-8">
                         <div>
                             <p className="text-[9px] md:text-xs text-emerald-pine mb-1 md:mb-3 font-medium uppercase tracking-wider">Your Total Revenue</p>

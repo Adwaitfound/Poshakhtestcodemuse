@@ -5,7 +5,11 @@ import { NotificationProvider } from "@/context/NotificationProvider";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import NotificationStack from "@/components/NotificationStack";
 import PhotoViewerHost from "@/components/PhotoViewerHost";
+import { Cormorant_Garamond, Manrope } from "next/font/google";
 import "./globals.css";
+
+const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
+const cormorant = Cormorant_Garamond({ subsets: ["latin"], weight: ["500","600","700"], variable: "--font-cormorant", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Poshakh Stock Manager",
@@ -39,7 +43,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: STORAGE_LINK_REWRITE }} />
       </head>
-      <body className="font-sans antialiased">
+      <body className={`${manrope.variable} ${cormorant.variable} d-ui font-sans antialiased`}>
         <NotificationProvider>
           <AuthProvider>
             <ErrorBoundary>
