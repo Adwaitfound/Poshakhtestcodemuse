@@ -39,15 +39,14 @@ function fixture(copy, format, overrides = {}) {
   return { elements, doc, details, selection, print: () => elements().find(item => item.tag === 'button').onclick(), get printCalls() { return printCalls }, opener, get titleDuringPrint() { return titleDuringPrint } }
 }
 
-test('a stalled render releases the print button and allows a fresh attempt', async () => {
-  let stalled = true
-  const ui = fixture('tailor', 'landscape', { timeout: 10, renderSheet: () => stalled ? new Promise(() => {}) : Promise.resolve('page') })
-  await ui.print()
-  assert.match(ui.elements().find(item => item.className === 'notice').textContent, /timed out/)
-  assert.equal(ui.printCalls, 0)
-  stalled = false
+test('print is native (no rendered-image pages) so iOS AirPrint cannot split sheets', async () => {
+  const ui = fixture('tailor', 'landscape')
+  const css = ui.doc.head.children[0].textContent
+  assert.match(css, /height: 99vh/)
+  assert.doesNotMatch(css, /print-pages/)
   await ui.print()
   assert.equal(ui.printCalls, 1)
+  assert.equal(ui.elements().filter(item => item.className === 'print-pages').length, 0)
 })
 
 test('print removes the canvas view transform so rotated drawings print upright', () => {
@@ -90,11 +89,12 @@ test('tailor copy uses the requested measurement order and keeps remaining field
   const tailor = fixture('tailor', 'landscape', { details: { measurements } })
   const customer = fixture('customer', 'landscape', { details: { measurements } })
   const measuredNames = ui => ui.elements().filter(item => item.tag === 'td' && item.className !== 'value' && item.textContent).map(item => item.textContent)
-  assert.deepEqual(measuredNames(tailor), [
-    'Kurta Length', 'Chest', 'Upper Chest', 'Waist', 'Hip', 'Neck Depth (F)',
-    'Neck Depth (B)', 'Shoulder', 'Armhole', 'Sleeve Length', 'Sleeve Round', 'Tuck Point',
-    'Low Waist', 'Slit',
-  ])
+  // Column-major: left column 1-7 top-to-bottom, right column 8-14.
+  const rows = tailor.elements().filter(item => item.tag === 'tr' && item.children.some(cell => cell.textContent === 'Kurta Length') || item.tag === 'tr' && item.children[0]?.textContent && measurements[item.children[0].textContent])
+  const left = rows.map(row => row.children[0].textContent).filter(Boolean)
+  const right = rows.map(row => row.children[2]?.textContent).filter(Boolean)
+  assert.deepEqual(left, ['Kurta Length', 'Chest', 'Upper Chest', 'Waist', 'Hip', 'Neck Depth (F)', 'Neck Depth (B)'])
+  assert.deepEqual(right, ['Shoulder', 'Armhole', 'Sleeve Length', 'Sleeve Round', 'Tuck Point', 'Low Waist', 'Slit'])
   assert.deepEqual(measuredNames(customer), Object.keys(measurements))
 })
 
@@ -108,16 +108,20 @@ test('tailor paper sizes omit generated charges and payments from all pages', ()
   }
 })
 
-test('printing is blocked on missing images and overflowing instructions', async () => {
-  const missing = fixture('tailor', 'portrait')
-  missing.elements().find(item => item.tag === 'img').naturalWidth = 0
+test('broken images become labelled placeholders and overflowing details continue on extra pages', async () => {
+  const missing = fixture('tailor', 'portrait', { references: [{ src: '/gone.jpg', label: 'design reference 1', kind: 'design' }] })
+  missing.elements().find(item => item.tag === 'img' && item.src === '/gone.jpg').naturalWidth = 0
   await missing.print()
-  assert.equal(missing.printCalls, 0)
-  assert.match(missing.elements().find(item => item.className === 'notice').textContent, /images/)
-  const overflow = fixture('tailor', 'thermal', { detailsOverflow: true })
+  assert.equal(missing.printCalls, 1)
+  assert.ok(missing.elements().some(item => item.className === 'missing-image' && item.textContent.includes('design reference 1')))
+  const overflow = fixture('tailor', 'thermal', { detailsOverflow: true, details: { instructions: 'Line the sleeves. '.repeat(80) }, references: [{ src: '/design.jpg', label: 'design reference 1', kind: 'design' }, { src: '/sheet.jpg', label: 'measurement sheet 1', kind: 'measurement' }] })
+  const sheets = overflow.elements().filter(item => item.className.startsWith('sheet'))
+  assert.ok(sheets.some(sheet => sheet.className.includes('detail-continuation')))
+  const texts = overflow.elements().map(item => item.textContent)
+  assert.ok(texts.some(text => text.includes('Line the sleeves.')))
+  assert.ok(texts.includes('Design reference') && texts.includes('Measurement sheet'))
   await overflow.print()
-  assert.equal(overflow.printCalls, 0)
-  assert.match(overflow.elements().find(item => item.className === 'notice').textContent, /do not fit/)
+  assert.equal(overflow.printCalls, 1)
 })
 
 test('unconfirmed and pending-quote information is explicit', () => {
@@ -134,31 +138,33 @@ test('tailor copy keeps design and work details on page 1 and every measurement 
   for (const value of ['Kurta × 2', '8 Dec 2026', 'Customer fabric · 2.5 m', 'Lining, Piping', 'Instructions']) assert.ok(first.includes(value), value)
   assert.ok(!first.some(value => value.startsWith('Field ')))
   const measured = sheets.slice(1).flatMap(walk).filter(item => item.tag === 'td' && item.textContent.startsWith('Field ')).map(item => item.textContent)
-  assert.deepEqual(measured, Object.keys(ui.details.measurements))
+  assert.deepEqual([...measured].sort((a, b) => Number(a.slice(6)) - Number(b.slice(6))), Object.keys(ui.details.measurements))
   assert.ok(sheets[1].className.includes('measurement-page'))
   assert.equal(sheets.length, 2)
-  assert.match(walk(sheets[1]).find(item => item.className.startsWith('measurements')).className, /pairs-3/)
+  assert.doesNotMatch(walk(sheets[1]).find(item => item.className.startsWith('measurements')).className, /pairs-3/)
 })
 
-test('every copy can print directly using the same rendered pages as the PDF', async () => {
+test('every copy prints natively, one sheet per page, with numbered footers', async () => {
   for (const copy of ['tailor', 'customer', 'poshakh']) {
     const ui = fixture(copy, 'landscape')
     assert.deepEqual(ui.elements().filter(item => item.tag === 'button').map(item => item.textContent), ['Print', 'Download PDF'])
     await ui.print()
     assert.equal(ui.printCalls, 1)
     const sheets = ui.elements().filter(item => item.className.startsWith('sheet'))
-    const printed = ui.elements().find(item => item.className === 'print-pages').children
-    assert.deepEqual(printed.map(item => item.src), sheets.map(sheet => `data:image/jpeg;base64,${sheet.className}`))
+    const footers = ui.elements().filter(item => item.tag === 'footer').map(footer => footer.children[0].textContent)
+    assert.equal(footers.length, sheets.length)
+    footers.forEach((footer, index) => assert.match(footer, new RegExp(`PAGE ${index + 1} OF ${sheets.length}$`)))
   }
 })
 
-test('tailor copy never spills measurements onto page 3', async () => {
+test('tailor measurements paginate instead of blocking when they do not fit one page', async () => {
   const measurements = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`Field ${i + 1}`, String(i + 1)]))
   const ui = fixture('tailor', 'thermal', { details: { measurements } })
-  assert.equal(ui.elements().filter(item => item.className.startsWith('sheet')).length, 2)
+  assert.ok(ui.elements().filter(item => item.className.startsWith('sheet')).length > 2)
+  const measured = ui.elements().filter(item => item.tag === 'td' && item.textContent.startsWith('Field ')).map(item => item.textContent)
+  assert.equal(new Set(measured).size, 40)
   await ui.print()
-  assert.equal(ui.printCalls, 0)
-  assert.match(ui.elements().find(item => item.className === 'notice').textContent, /page 2/)
+  assert.equal(ui.printCalls, 1)
 })
 
 test('saved PDF is named after the customer, order and outfit', () => {

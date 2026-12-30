@@ -3,7 +3,7 @@ import { tailorSlipQrSvg } from './tailor-slip'
 
 export type DrawingCopy = 'tailor' | 'customer' | 'poshakh'
 export type DrawingPrintFormat = 'landscape' | 'portrait' | 'thermal'
-export type DrawingReference = { src: string; label: string; kind?: 'fabric' | 'measurement' | 'sample' }
+export type DrawingReference = { src: string; label: string; kind?: 'fabric' | 'measurement' | 'sample' | 'design' }
 export type DrawingSheetDetails = {
   type: string
   measurements: Record<string, string>
@@ -136,7 +136,7 @@ export function openDrawingPrintView(options: {
     .drawing { display: flex; flex-direction: column }
     .canvas { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center }
     .canvas svg { width: 100%; height: 100%; object-fit: contain }
-    .details { overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap }
+    .details { overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap }
     .details h2 { font-size: 10pt; margin: 3mm 0 1mm }
     .details p { margin: 0; font-size: 9pt }
     .fabrics { display: flex; flex-wrap: wrap; gap: 2mm }
@@ -208,11 +208,23 @@ export function openDrawingPrintView(options: {
     .fabrics figure { width: calc(var(--fabric-h, 18mm) * 1.25); max-width: 100%; font-size: 8pt }
     .fabrics img { width: 100%; height: var(--fabric-h, 18mm); object-fit: contain }
     .thermal .fabrics img { filter: grayscale(1) }
+    .detail-continuation .details { flex: 1; min-height: 0 }
+    .detail-continuation .fabrics figure { width: calc(var(--fabric-h, 42mm) * 1.25) }
+    .missing-image { display: flex; align-items: center; justify-content: center; min-height: 18mm; border: .3mm dashed #999; padding: 2mm; font-size: 8pt; text-align: center }
     .preview .toolbar { display: none }
     .preview .sheet { box-shadow: 0 2px 10px rgba(0,0,0,.18); margin-top: 6mm }
-    @media print { body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact } .toolbar { display: none } .sheet { margin: 0 } .details { overflow: hidden } }
-    .print-pages { display: none }
-    @media print { body:has(.print-pages) > :not(.print-pages) { display: none !important } .print-pages { display: block } .print-pages img { display: block; width: ${format === 'thermal' ? '4in' : format === 'portrait' ? '210mm' : '297mm'}; height: ${format === 'thermal' ? '6in' : format === 'portrait' ? '297mm' : '210mm'}; break-after: page } .print-pages img:last-child { break-after: auto } }
+    /* iOS AirPrint adds its own margins and may ignore @page size/orientation.
+       Exact A4-mm sheets therefore spilled each footer onto a blank page.
+       Size every sheet to the actual printable page instead: one sheet, one page. */
+    @media print {
+      html, body { margin: 0; padding: 0; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+      .toolbar { display: none !important }
+      .sheet, .portrait .sheet, .thermal .sheet { width: 100%; height: 99vh; max-height: 99vh; margin: 0; padding: 6mm 8mm; break-after: page; break-inside: avoid; page-break-after: always; page-break-inside: avoid; overflow: hidden }
+      .sheet:last-child { break-after: auto; page-break-after: auto }
+      .workspace { min-height: 0 }
+      .details { overflow: hidden }
+      footer { flex: none }
+    }
   `
   doc.head.appendChild(style)
   doc.body.className = [format, copy === 'tailor' ? 'tailor' : '', preview ? 'preview' : ''].filter(Boolean).join(' ')
@@ -298,21 +310,33 @@ export function openDrawingPrintView(options: {
   const factList = make('dl', 'facts')
   for (const [label, value] of facts) factList.append(make('dt', '', label), make('dd', '', value))
   info.append(factList)
-  const fabrics = make('div', 'fabrics'), samples = make('div', 'fabrics')
-  const fabricRefs = references.filter(reference => reference.kind === 'fabric')
-  const sampleRefs = references.filter(reference => reference.kind === 'sample')
-  for (const [target, list] of [[fabrics, fabricRefs], [samples, sampleRefs]] as const) for (const reference of list) {
-    const figure = make('figure'), img = make('img')
-    img.src = reference.src; img.alt = reference.label
-    figure.append(img, make('figcaption', '', reference.label)); target.append(figure)
+  // Every attached photo prints: sample, design, measurement sheet and fabric.
+  // (Design photos were never passed in and measurement sheets were filtered out.)
+  const referenceGroups: { heading: string; list: DrawingReference[] }[] = [
+    { heading: 'Customer sample · match this', list: references.filter(reference => reference.kind === 'sample') },
+    { heading: 'Design reference', list: references.filter(reference => reference.kind === 'design') },
+    { heading: 'Measurement sheet', list: references.filter(reference => reference.kind === 'measurement') },
+    { heading: 'Fabric reference', list: references.filter(reference => !reference.kind || reference.kind === 'fabric') },
+  ].filter(group => group.list.length)
+  const photoContainers: HTMLElement[] = []
+  const buildReferenceGroups = (photo: HTMLElement, groups = referenceGroups) => {
+    for (const group of groups) {
+      const container = make('div', 'fabrics')
+      photoContainers.push(container)
+      for (const reference of group.list) {
+        const figure = make('figure'), img = make('img')
+        img.src = reference.src; img.alt = reference.label
+        figure.append(img, make('figcaption', '', reference.label)); container.append(figure)
+      }
+      photo.append(make('h2', '', group.heading), container)
+    }
   }
-  const photoRefs = fabricRefs.length + sampleRefs.length
+  const photoRefs = referenceGroups.reduce((total, group) => total + group.list.length, 0)
   const instructions = [make('h2', '', 'Instructions'), make('p', '', details?.instructions || 'None')]
   const work = make('div', 'work'), text = make('div', 'work-text'), photo = make('div', 'work-photo')
   factList.remove(); text.append(factList, ...instructions)
   if (copy !== 'tailor') text.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
-  if (sampleRefs.length) photo.append(make('h2', '', 'Customer sample · match this'), samples)
-  if (fabricRefs.length) photo.append(make('h2', '', 'Fabric reference'), fabrics)
+  buildReferenceGroups(photo)
   work.append(text, photo); info.append(work)
   for (const placed of book.images) {
     const image = make('img')
@@ -329,46 +353,120 @@ export function openDrawingPrintView(options: {
     head.append(tr); table.append(head, body); section.append(heading, table); target.append(section)
     return { section, body }
   }
+  const footerLabels: { node: HTMLElement; label: string }[] = []
   function footer(target: HTMLElement, label: string) {
     const foot = make('footer')
-    foot.append(make('span', '', label), make('span', '', 'POSHAKH'))
+    const node = make('span', '', label)
+    footerLabels.push({ node, label })
+    foot.append(node, make('span', '', 'POSHAKH'))
     target.append(foot)
   }
   const overflows = (item: HTMLElement) => item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1
-  footer(sheet, copy === 'tailor' ? 'DESIGN & WORK DETAILS · PAGE 1' : 'DESIGN & MEASUREMENT SHEET')
+  footer(sheet, copy === 'tailor' ? 'DESIGN & WORK DETAILS' : 'DESIGN & MEASUREMENT SHEET')
+  // Reference photos are capped so facts + instructions stay visible on page 1
+  // (an 80mm photo pushed them to the bottom / off the panel on iOS).
+  if (photoRefs) {
+    const sizes = format === 'thermal' ? [24, 20, 16, 12, 10] : format === 'portrait' ? [52, 44, 36, 28, 20] : [42, 36, 30, 24, 18, 14]
+    for (const size of sizes) {
+      for (const container of photoContainers) container.style.setProperty('--fabric-h', `${photoRefs > 1 ? Math.round(size * 0.75) : size}mm`)
+      if (!overflows(info)) break
+    }
+  }
+  // If work details still do not fit, repeat them in full on continuation
+  // page(s) instead of clipping them or blocking printing altogether.
+  let detailsContinued = false
+  if (overflows(info)) {
+    detailsContinued = true
+    const addDetailSheet = () => {
+      const detailSheet = createSheet(true)
+      detailSheet.className += ' detail-continuation'
+      const panel = make('aside', 'panel details')
+      panel.append(make('div', 'label', copy === 'tailor' ? 'Work details · continued' : 'Garment details · continued'))
+      detailSheet.append(panel)
+      footer(detailSheet, 'WORK DETAILS · CONTINUED')
+      return panel
+    }
+    const instructionText = details?.instructions || 'None'
+    const chunkSize = format === 'thermal' ? 650 : format === 'portrait' ? 2000 : 1500
+    const chunks: string[] = []
+    for (let index = 0; index < instructionText.length; index += chunkSize) chunks.push(instructionText.slice(index, index + chunkSize))
+    if (!chunks.length) chunks.push('None')
+    chunks.forEach((chunk, index) => {
+      const panel = addDetailSheet()
+      if (index === 0) {
+        const list = make('dl', 'facts')
+        for (const [label, value] of facts) list.append(make('dt', '', label), make('dd', '', value))
+        panel.append(list)
+      }
+      panel.append(make('h2', '', index === 0 ? 'Instructions' : 'Instructions · continued'), make('p', '', chunk))
+      if (copy !== 'tailor' && index === 0) panel.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
+    })
+    const perPage = format === 'thermal' ? 2 : 4
+    for (const group of referenceGroups) {
+      for (let index = 0; index < group.list.length; index += perPage) {
+        const panel = addDetailSheet()
+        const photo = make('div', 'work-photo')
+        buildReferenceGroups(photo, [{ heading: group.heading, list: group.list.slice(index, index + perPage) }])
+        for (const container of photoContainers) container.style.setProperty('--fabric-h', format === 'thermal' ? '28mm' : '62mm')
+        panel.append(photo)
+      }
+    }
+  }
   const measurementEntries = Object.entries(details?.measurements || {}).filter(([, value]) => value.trim())
   const entries = copy === 'tailor'
     ? orderedTailorMeasurements(Object.fromEntries(measurementEntries))
     : measurementEntries
-  const fill = (body: HTMLElement, pairs: number) => {
-    for (let index = 0; index < entries.length; index += pairs) {
+  // Column-major: sequence runs DOWN the left column, then down the right
+  // (1-6 left, 7-12 right for twelve measurements), not across rows.
+  const fill = (body: HTMLElement, pairs: number, chunk: [string, string][] = entries) => {
+    if (!chunk.length) {
+      const row = make('tr'), cell = make('td', '', 'No measurements entered')
+      cell.colSpan = pairs * 2; row.append(cell); body.append(row)
+      return
+    }
+    const rows = Math.ceil(chunk.length / pairs)
+    for (let rowIndex = 0; rowIndex < rows; rowIndex++) {
       const row = make('tr')
       for (let column = 0; column < pairs; column++) {
-        const entry = entries[index + column]
+        const entry = chunk[column * rows + rowIndex]
         row.append(make('td', '', entry?.[0] || ''), make('td', 'value', entry?.[1] || ''))
       }
       body.append(row)
     }
-    if (!entries.length) {
-      const row = make('tr'), cell = make('td', '', 'No measurements entered')
-      cell.colSpan = pairs * 2; row.append(cell); body.append(row)
-    }
   }
-  let layoutError = ''
   if (copy === 'tailor') {
-    // Every measurement stays together on page 2: tighten spacing, then use three pairs per row, instead of spilling to page 3.
-    const measurementPage = createSheet(true)
-    measurementPage.className += ' measurement-page'
-    let fitted = false
-    for (const [pairs, density] of [[2, ''], [2, 'compact'], [3, 'compact'], [3, 'tight']] as const) {
-      const attempt = measurements(measurementPage, false, pairs, density)
-      fill(attempt.body, pairs)
-      if (!overflows(attempt.section)) { fitted = true; break }
-      if (pairs === 3 && density === 'tight') break
-      attempt.section.remove()
-    }
-    footer(measurementPage, 'MEASUREMENTS · PAGE 2')
-    if (!fitted) layoutError = 'The measurements do not fit on page 2. Shorten long measurement names or values before printing.'
+    // Tighten spacing first; if measurements still do not fit one page,
+    // continue on further measurement pages instead of blocking printing.
+    let start = 0
+    do {
+      const measurementPage = createSheet(true)
+      measurementPage.className += ' measurement-page'
+      const remaining = entries.slice(start)
+      let taken = 0
+      for (const density of ['', 'compact', 'tight']) {
+        const attempt = measurements(measurementPage, start > 0, 2, density)
+        fill(attempt.body, 2, remaining)
+        if (!overflows(attempt.section) || density === 'tight' && remaining.length <= 2) { taken = remaining.length; break }
+        attempt.section.remove()
+        if (density === 'tight') {
+          let count = remaining.length - (remaining.length % 2 || 2)
+          while (count > 2) {
+            const pageAttempt = measurements(measurementPage, start > 0, 2, 'tight')
+            fill(pageAttempt.body, 2, remaining.slice(0, count))
+            if (!overflows(pageAttempt.section)) { taken = count; break }
+            pageAttempt.section.remove()
+            count -= 2
+          }
+          if (!taken) {
+            const last = measurements(measurementPage, start > 0, 2, 'tight')
+            fill(last.body, 2, remaining.slice(0, Math.min(2, remaining.length)))
+            taken = Math.min(2, remaining.length)
+          }
+        }
+      }
+      footer(measurementPage, start > 0 ? 'MEASUREMENTS · CONTINUED' : 'MEASUREMENTS')
+      start += taken || remaining.length
+    } while (start < entries.length)
   } else {
     let table = measurements(sheet, false)
     for (let index = 0; index < entries.length; index += 2) {
@@ -377,32 +475,36 @@ export function openDrawingPrintView(options: {
         row.append(make('td', '', entry?.[0] || ''), make('td', 'value', entry?.[1] || ''))
       }
       table.body.append(row)
-      if (overflows(table.section)) {
+      if (overflows(table.section) && index > 0) {
         row.remove()
         const next = createSheet(true)
         table = measurements(next, true)
-        footer(next, `MEASUREMENTS · PAGE ${sheets.length}`)
+        footer(next, 'MEASUREMENTS · CONTINUED')
         table.body.append(row)
-        if (overflows(table.section)) {
-          layoutError = 'A measurement is too large to fit on a page. Shorten it before printing.'
-          break
-        }
       }
     }
     if (!entries.length) fill(table.body, 2)
   }
-  if (photoRefs) {
-    // Measurements on the first page reduce the space available for reference photos.
-    const sizes = (format === 'thermal' ? [40, 32, 26, 20, 15, 10] : [80, 70, 60, 50, 42, 34, 26, 18]).map(mm => `${photoRefs > 1 ? Math.round(mm * 0.7) : mm}mm`)
-    for (const size of sizes) {
-      fabrics.style.setProperty('--fabric-h', size); samples.style.setProperty('--fabric-h', size)
-      if (!overflows(info)) break
-    }
-  }
+  footerLabels.forEach(({ node, label }, index) => { node.textContent = `${label} · PAGE ${index + 1} OF ${footerLabels.length}` })
   const printable = () => {
-    if (layoutError) { notice.textContent = layoutError; return false }
-    if (Array.from(doc.images).some(img => !img.complete || img.naturalWidth === 0)) { notice.textContent = 'Wait for all images to load, or fix missing images before printing.'; return false }
-    if (info.scrollHeight > info.clientHeight + 1 || info.scrollWidth > info.clientWidth + 1 || sheets.some(item => item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1)) {
+    const images = Array.from(doc.images)
+    if (images.some(img => !img.complete)) { notice.textContent = 'Wait for all images to load before printing.'; return false }
+    // A broken reference image must not stop the whole copy printing:
+    // show a labelled placeholder in its place and warn instead.
+    let broken = 0
+    for (const img of images) {
+      if (img.naturalWidth !== 0) continue
+      const parent = (img as unknown as { parent?: HTMLElement }).parent || img.parentNode as HTMLElement | null
+      if ((img as HTMLImageElement).hidden || !parent) { img.remove(); continue }
+      const placeholder = make('div', 'missing-image', `Image could not load: ${img.alt || 'reference image'}`)
+      const siblings = (parent as unknown as { children?: HTMLElement[] }).children
+      if (Array.isArray(siblings)) siblings.splice(siblings.indexOf(img as unknown as HTMLElement), 1, placeholder)
+      else { parent.insertBefore(placeholder, img); img.remove() }
+      broken++
+    }
+    if (broken) notice.textContent = `${broken} image(s) could not load and are shown as labelled placeholders. Everything else will print.`
+    const sheetOverflow = sheets.some((item, index) => !(detailsContinued && index === 0) && overflows(item))
+    if ((!detailsContinued && overflows(info)) || sheetOverflow) {
       notice.textContent = 'The drawing details do not fit. Shorten the instructions or reduce fabric references before printing.'
       return false
     }
@@ -410,7 +512,7 @@ export function openDrawingPrintView(options: {
   }
   const [pageWidth, pageHeight] = format === 'thermal' ? [288, 432] : format === 'portrait' ? [595.28, 841.89] : [841.89, 595.28]
   const backgroundColor = copy === 'tailor' && format === 'thermal' ? '#ffffff' : '#fffefa'
-  // Print, download and share all use the same rendered pages so every printer and app gets an identical copy.
+  // Download/share render the same sheets to PDF; Print uses native printing (see below).
   let rendered: Promise<string[]> | null = null
   let pdfFile: Promise<File> | null = null
   let readyFile: File | null = null
@@ -462,8 +564,10 @@ export function openDrawingPrintView(options: {
       const image = make('img')
       image.src = await toSvg(item, { skipFonts: true, style: { margin: '0', boxShadow: 'none' } })
       await image.decode()
-      canvas.width = image.naturalWidth * 2
-      canvas.height = image.naturalHeight * 2
+      // Cap the render scale: oversized canvases come back blank on iOS Safari.
+      const scale = Math.min(2, 2400 / Math.max(image.naturalWidth, image.naturalHeight, 1))
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
       const context = canvas.getContext('2d')
       if (!context) throw new Error('Cannot draw the print page on this device.')
       context.fillStyle = backgroundColor
@@ -495,16 +599,12 @@ export function openDrawingPrintView(options: {
     catch (failure) { notice.textContent = failure instanceof Error ? `Could not prepare the copy: ${failure.message}` : 'Could not prepare the copy.' }
     finally { button.disabled = false; button.textContent = idle }
   }
-  let printPages: HTMLElement | null = null
   action.onclick = () => busy(action, 'Preparing print…', async () => {
-    const pages = await renderPages()
-    const images = pages.map(src => { const img = make('img'); img.src = src; img.alt = ''; return img })
-    await prepare(Promise.all(images.map(img => img.decode())))
-    printPages?.remove()
-    printPages = make('div', 'print-pages')
-    printPages.append(...images)
-    doc.body.append(printPages)
-    // Some browsers name the PDF after the opener/parent tab, so match its title while printing.
+    // Print the sheets directly. The previous rendered-image pages were
+    // exact A4 size, so iOS AirPrint margins split every sheet into a
+    // content page plus a near-blank footer page (4 pages for 2 sheets),
+    // and the scrollable details panel printed clipped. Print CSS now
+    // sizes each sheet to the actual printable page.
     let host: Window | null = null
     try { host = view.opener && !view.opener.closed ? view.opener : view.parent !== view ? view.parent : null } catch { host = null }
     let hostTitle: string | null = null
@@ -537,5 +637,4 @@ export function openDrawingPrintView(options: {
       throw failure
     }
   })
-  if (layoutError) notice.textContent = layoutError
 }
