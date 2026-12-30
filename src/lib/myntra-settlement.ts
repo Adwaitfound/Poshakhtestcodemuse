@@ -244,3 +244,35 @@ export function summariseMyntraCAMethod(rows: MyntraSettlementRow[]) {
     partlySettledOrders: orders.filter(o => o.status === 'partly-settled').sort((a, b) => b.pending - a.pending).slice(0, 15),
   }
 }
+
+const MONTH_NAMES: Record<string, string> = {
+  january: '01', february: '02', march: '03', april: '04', may: '05', june: '06',
+  july: '07', august: '08', september: '09', october: '10', november: '11', december: '12',
+  jan: '01', feb: '02', mar: '03', apr: '04', jun: '06', jul: '07', aug: '08',
+  sep: '09', sept: '09', oct: '10', nov: '11', dec: '12',
+}
+
+/**
+ * Settlement period ('YYYY-MM') for a Myntra file. PnL workbooks carry no
+ * date column on SKU_Detail — the period lives on PnL_Summary as
+ * "Orders Received During: September 2026" — so scan every sheet's cells,
+ * then fall back to a YYYY-MM in the file name. Without the period in the
+ * dedupe fingerprint, identical SKU rows in two months (Aug/Sep 2026 share
+ * gross/units) hash identically and the later month is wrongly skipped.
+ */
+export function detectSettlementPeriod(cellTexts: string[], fileName?: string): string | null {
+  for (const value of cellTexts) {
+    const m = String(value).match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/i)
+    if (m) return `${m[2]}-${MONTH_NAMES[m[1].toLowerCase()]}`
+  }
+  return periodFromFileName(fileName)
+}
+
+export function periodFromFileName(fileName?: string | null): string | null {
+  if (!fileName) return null
+  const iso = fileName.match(/(20\d{2})[-_](0[1-9]|1[0-2])(?!\d)/)
+  if (iso) return `${iso[1]}-${iso[2]}`
+  const named = fileName.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[-_ ]?(20\d{2})\b/i)
+  if (named) return `${named[2]}-${MONTH_NAMES[named[1].toLowerCase()]}`
+  return null
+}

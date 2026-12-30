@@ -4,7 +4,7 @@ import readXlsxFile from 'read-excel-file/node'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/server-auth'
 import { readXlsxGrids } from '@/lib/xlsx-grid'
-import { parseDelimitedSettlement, parseMyntraSettlementGrid, summariseMyntraCAMethod, summariseMyntraSettlements, type MyntraSettlementRow } from '@/lib/myntra-settlement'
+import { detectSettlementPeriod, parseDelimitedSettlement, parseMyntraSettlementGrid, periodFromFileName, summariseMyntraCAMethod, summariseMyntraSettlements, type MyntraSettlementRow } from '@/lib/myntra-settlement'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -77,6 +77,7 @@ export async function POST(request: NextRequest) {
     if (!['preview', 'import'].includes(mode)) throw new Error('Invalid import action.')
     const buffer = Buffer.from(await file.arrayBuffer())
     let parsed: ReturnType<typeof parseMyntraSettlementGrid>
+    let period: string | null = null
     if (/\.xlsx$/i.test(file.name)) {
       // PnL workbooks keep the detail on SKU_Detail, not the first sheet:
       // try every sheet and keep the one with the most settlement rows.
@@ -95,12 +96,26 @@ export async function POST(request: NextRequest) {
       }
       if (!best) throw lastError instanceof Error ? lastError : new Error('Could not find Myntra settlement headers in any sheet of this workbook.')
       parsed = best
+      // PnL SKU_Detail has no date column; the period is on PnL_Summary
+      // ("Orders Received During: September 2026"). Scan all sheets.
+      const cellTexts: string[] = []
+      for (const sheet of sheets as any[]) {
+        const grid = Array.isArray(sheet) ? sheet : sheet?.data
+        if (!Array.isArray(grid)) continue
+        for (const row of grid.slice(0, 30)) if (Array.isArray(row)) for (const cell of row) if (cell != null) cellTexts.push(String(cell))
+      }
+      period = detectSettlementPeriod(cellTexts, file.name)
     } else {
       parsed = parseMyntraSettlementGrid(parseDelimitedSettlement(buffer.toString('utf8')))
+      period = detectSettlementPeriod([], file.name)
+    }
+    if (!period) {
+      const firstDated = parsed.rows.find(row => row.settlementDate)
+      period = firstDated?.settlementDate?.slice(0, 7) || null
     }
     const summary = summariseMyntraSettlements(parsed.rows)
     const preview = {
-      ok: true, mode, fileName: file.name, headers: parsed.headers, warnings: parsed.warnings,
+      ok: true, mode, fileName: file.name, period, headers: parsed.headers, warnings: parsed.warnings,
       summary, caMethod: summariseMyntraCAMethod(parsed.rows), rows: parsed.rows.slice(0, 25),
     }
     if (mode === 'preview') return NextResponse.json(preview, { headers })
@@ -108,7 +123,42 @@ export async function POST(request: NextRequest) {
     const db = adminClient()
     if (!db) return NextResponse.json({ error: 'Settlement service is not configured' }, { status: 503, headers })
     const importedAt = new Date().toISOString()
-    const payload = parsed.rows.map(row => ({
+    // Fingerprint includes channel + settlement period: identical SKU rows
+    // in different months are distinct settlements, not duplicates. Rows
+    // imported before this fix carry a legacy fingerprint without the
+    // period, so a legacy match only counts as a duplicate when the
+    // existing row came from the same period's file — otherwise September
+    // rows that collided with August would stay missing, and re-uploading
+    // September would double-save the rows that did land.
+    const fingerprintOf = (row: MyntraSettlementRow, withPeriod: boolean) => createHash('sha256').update(JSON.stringify([
+      ...(withPeriod ? ['Myntra', period] : []),
+      row.settlementDate, row.settlementId, row.orderId, row.styleId, row.sku,
+      row.grossAmount, row.commission, row.fees, row.gst, row.shipping, row.returns, row.netPayable,
+      row.paymentType, row.expectedAmount, row.settledAmount, row.forwardSettlement, row.reverseSettlement,
+    ])).digest('hex')
+    const seenInFile = new Set<string>()
+    const uniqueRows = parsed.rows.filter(row => {
+      const fp = fingerprintOf(row, true)
+      if (seenInFile.has(fp)) return false
+      seenInFile.add(fp)
+      return true
+    })
+    const legacyByFingerprint = new Map<string, string | null>()
+    const legacyFingerprints = uniqueRows.map(row => fingerprintOf(row, false))
+    for (let i = 0; i < legacyFingerprints.length; i += 200) {
+      const { data: existing } = await db.from('marketplace_settlements')
+        .select('fingerprint,source_file,raw').eq('channel', 'Myntra')
+        .in('fingerprint', legacyFingerprints.slice(i, i + 200))
+      for (const r of existing || []) {
+        const rawPeriod = r.raw && typeof r.raw === 'object' ? r.raw.__ca?.period : null
+        legacyByFingerprint.set(r.fingerprint, rawPeriod || periodFromFileName(r.source_file))
+      }
+    }
+    const rowsToImport = uniqueRows.filter((row, i) => {
+      const existingPeriod = legacyByFingerprint.get(legacyFingerprints[i])
+      return !(existingPeriod !== undefined && existingPeriod === period)
+    })
+    const payload = rowsToImport.map(row => ({
       channel: 'Myntra',
       settlement_date: row.settlementDate || importedAt.slice(0, 10),
       settlement_id: row.settlementId,
@@ -123,12 +173,9 @@ export async function POST(request: NextRequest) {
       returns: row.returns,
       net_payable: row.netPayable,
       source_file: file.name,
-      fingerprint: createHash('sha256').update(JSON.stringify([
-        row.settlementDate, row.settlementId, row.orderId, row.styleId, row.sku,
-        row.grossAmount, row.commission, row.fees, row.gst, row.shipping, row.returns, row.netPayable,
-        row.paymentType, row.expectedAmount, row.settledAmount, row.forwardSettlement, row.reverseSettlement,
-      ])).digest('hex'),
+      fingerprint: fingerprintOf(row, true),
       raw: { ...row.raw, __ca: {
+        period,
         paymentType: row.paymentType, expectedAmount: row.expectedAmount,
         settledAmount: row.settledAmount, forwardSettlement: row.forwardSettlement,
         reverseSettlement: row.reverseSettlement,
@@ -150,9 +197,10 @@ export async function POST(request: NextRequest) {
       if (error) throw new Error('Myntra settlement import failed. Preview again before retrying.')
       inserted += count || 0
     }
+    const skipped = parsed.rows.length - inserted
     return NextResponse.json({
-      ...preview, ready: true, imported: inserted, skipped: payload.length - inserted,
-      message: `${inserted} new Myntra settlement rows saved; ${payload.length - inserted} duplicates skipped.`,
+      ...preview, ready: true, imported: inserted, skipped,
+      message: `${inserted} new Myntra settlement rows saved; ${skipped} duplicates skipped.`,
     }, { headers })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Myntra settlement import failed' }, { status: 400, headers })
