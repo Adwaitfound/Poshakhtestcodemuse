@@ -150,10 +150,13 @@ async function handle(request: NextRequest) {
   try {
     upstream = await fetch(`${url}/rest/v1/${table}?${query}`, {
       method: request.method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
+      // Fail fast instead of holding the function (and a DB connection) for 300s when Supabase hangs.
+      signal: AbortSignal.timeout(15000),
     })
   } catch (error) {
     console.error('Operations data request failed:', error)
-    return teamFail('Could not reach the data service', 502)
+    const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return teamFail(timedOut ? 'Data service timed out. Please retry.' : 'Could not reach the data service', timedOut ? 504 : 502)
   }
   const responseHeaders = new Headers({ 'Cache-Control': 'private, no-store' })
   for (const field of ['content-range', 'preference-applied']) {

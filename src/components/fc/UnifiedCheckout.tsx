@@ -332,8 +332,8 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
       const send = async () => {
         const signature = JSON.stringify({ id: draftStateRef.current.id || draftIdRef.current, expectedRevision: draftStateRef.current.revision, storeId, billKind: draftBillKind, data })
         if (!draftRetry.current || draftRetry.current.signature !== signature) draftRetry.current = { signature, requestId: createUuid() }
-        if (new Blob([signature]).size > 15_500_000) throw new Error('Draft photos are too large. Remove extra references.')
-        const response = await fetch('/api/fc/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...JSON.parse(signature), requestId: draftRetry.current.requestId }) })
+        if (new Blob([signature]).size > 8_000_000) throw new Error('Draft photos are too large. Remove extra references.')
+        const response = await fetch('/api/fc/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000), body: JSON.stringify({ ...JSON.parse(signature), requestId: draftRetry.current.requestId }) })
         return { response, result: await response.json() }
       }
       let { response, result } = await send()
@@ -678,7 +678,7 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
         ...(hasDiscount(discount.selection) ? { discountSelection: { ...discount.selection, expectedTotal: total } } : {}),
         items: lines.map(line => ({ id: line.id, stockId: line.stockId, qty: line.qty, size: line.size, barcodes: line.barcodes, jobs: line.jobs })), customerJobs }
       const signature = JSON.stringify(payload)
-      if (new Blob([signature]).size > 15_500_000) throw new Error('Photo references make this bill too large. Remove extra photos or use smaller cropped references before saving.')
+      if (new Blob([signature]).size > 8_000_000) throw new Error('Photo references make this bill too large. Remove extra photos or use smaller cropped references before saving.')
       if (!checkoutRef.current || checkoutRef.current.signature !== signature) checkoutRef.current = { signature, requestId: createUuid(), orderId: editOrder?.id || orderIdRef.current }
       setBusy(true)
       const response = await fetch('/api/fc/checkout', { method: editOrder ? 'PATCH' : 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
@@ -704,8 +704,25 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
     const existing = job[kind] || []
     try {
       if (existing.length + files.length > 4) throw new Error('Use up to four photos in each section')
-      const images = await Promise.all(Array.from<File | string>(files).map(file => typeof file === 'string' ? file : compressImage(file, kind === 'measurementPhotos' ? 1600 : 1000, kind === 'measurementPhotos' ? 1600 : 1000, 0.8)))
-      if (images.some(image => image.length > 2000000)) throw new Error('Photo is too large; crop the reference and try again')
+      const compressed = await Promise.all(Array.from<File | string>(files).map(file => typeof file === 'string' ? file : compressImage(file, kind === 'measurementPhotos' ? 1400 : 900, kind === 'measurementPhotos' ? 1400 : 900, 0.72)))
+      if (compressed.some(image => image.length > 2000000)) throw new Error('Photo is too large; crop the reference and try again')
+      // Store photos in Storage immediately; the draft then carries only small
+      // references, so autosave never resends base64 images (Disk-IO outage fix).
+      // If upload fails, keep the compressed image inline — the draft API
+      // externalizes it server-side before saving.
+      let images = compressed
+      const inline = compressed.filter(image => image.startsWith('data:image/'))
+      if (inline.length) {
+        try {
+          const response = await fetch('/api/fc/draft-media', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000),
+            body: JSON.stringify({ orderId: editOrder?.id || orderIdRef.current, storeId, images: inline }) })
+          const result = await response.json().catch(() => ({}))
+          if (response.ok && Array.isArray(result.images) && result.images.length === inline.length) {
+            let next = 0
+            images = compressed.map(image => image.startsWith('data:image/') ? result.images[next++] : image)
+          }
+        } catch { /* inline fallback; server externalizes on draft save */ }
+      }
       patchJob(job.id, { [kind]: [...existing, ...images], ...(kind === 'measurementPhotos' ? { measurementsConfirmed: false } : {}) })
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not load photos') }
     finally { setPhotoBusy(false) }
@@ -913,7 +930,7 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
   useEffect(() => {
     if (!autosaveReady) return
     // Debounced so typing measurements does not upload photos on every keystroke.
-    const timer = setTimeout(() => void saveProgress(true), autosaveFailures ? 20000 : 6000)
+    const timer = setTimeout(() => void saveProgress(true), autosaveFailures ? 45000 : 15000)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autosaveReady, currentDraftJson, autosaveFailures])

@@ -3,6 +3,7 @@ import { teamRequestContext, teamFail, isOfflineAdmin } from '@/lib/team-server'
 import { canUseTeamStore } from '@/lib/team-access'
 import { canReadSharedDraft, checkoutDraftOwner, resolveCheckoutDraftOwner } from '../_server/checkout-draft'
 import { validateMeasurementBook } from '@/lib/measurement-book'
+import { storeOfflineOrderMedia } from '@/lib/offline-order-media'
 
 export const dynamic = 'force-dynamic'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
   let body
   try {
     const raw = await request.text()
-    if (Buffer.byteLength(raw) > 16 * 1024 * 1024) return teamFail('Draft exceeds 16MB. Remove extra photos.', 413)
+    if (Buffer.byteLength(raw) > 12 * 1024 * 1024) return teamFail('Draft exceeds 12MB. Remove extra photos.', 413)
     body = JSON.parse(raw)
   } catch { return teamFail('Invalid JSON') }
   if (!body || !uuid.test(body.id || '') || !uuid.test(body.requestId || '') || !Number.isInteger(body.expectedRevision)
@@ -91,7 +92,14 @@ export async function POST(request: NextRequest) {
   }
   const access = await resolveCheckoutDraftOwner(context.admin!, context.session!, body.id, body.storeId, body.billKind, data.orderId, !!data.editing, body.expectedRevision === 0)
   if ('error' in access) return teamFail(access.error, access.status)
-  const result = await context.admin!.rpc('save_offline_checkout_draft', { p_request: { ...body, data: { ...data, jobCount: data.customerJobs.length + data.lines.reduce((sum: number, line: { jobs?: unknown[] }) => sum + (line.jobs?.length || 0), 0) } }, p_owner: access.owner })
+  // Photos/drawings must never be stored inline in the draft JSONB row: repeated
+  // autosaves rewriting multi-MB rows saturated Supabase Disk-IO (30 Dec outage).
+  // Externalize to Storage and keep only /api/fc/order-media/<id> references.
+  let storedData: typeof data
+  try { storedData = await storeOfflineOrderMedia(context.admin!, data.orderId, data) as typeof data }
+  catch (error) { return teamFail(error instanceof Error ? error.message : 'Could not store draft photos', 503) }
+  if (Buffer.byteLength(JSON.stringify(storedData)) > 1500 * 1024) return teamFail('Draft details are too large after photo storage. Remove extra drawing images.', 413)
+  const result = await context.admin!.rpc('save_offline_checkout_draft', { p_request: { ...body, data: { ...storedData, jobCount: data.customerJobs.length + data.lines.reduce((sum: number, line: { jobs?: unknown[] }) => sum + (line.jobs?.length || 0), 0) } }, p_owner: access.owner })
   if (result.error) return teamFail(result.error.message, 409)
   return NextResponse.json(result.data, { headers: { 'Cache-Control': 'private, no-store' } })
 }

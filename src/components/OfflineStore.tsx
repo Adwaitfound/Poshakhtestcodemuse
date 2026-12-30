@@ -183,10 +183,13 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       // Exclude image arrays from list query — loaded on-demand in OrderDetailModal
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const safeOrders = async (): Promise<any> => {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const result = await Promise.race([
-            supabase.from('offline_orders')
-              .select(`id, created_at,
+        // Paginated (500/page) with real aborts: one unbounded query plus
+        // Promise.race retries kept abandoned requests consuming the DB
+        // during the 30 Dec Disk-IO saturation.
+        const rows: any[] = []
+        for (let offset = 0; ; offset += 500) {
+          const result = await supabase.from('offline_orders')
+            .select(`id, created_at,
                 orderNumber:list_data->>orderNumber,
                 customerName:list_data->>customerName,
                 customerPhone:list_data->>customerPhone,
@@ -236,13 +239,12 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
                 purchaseId:list_data->>purchaseId,
                 quote:list_data->quote,
                 order_type:list_data->>order_type`)
-              .order('created_at', { ascending: false }),
-            new Promise<any>(resolve => setTimeout(() => resolve({ data: null, error: 'timeout' }), 15000))
-          ])
-          if (result.data) return result
-          if (attempt < 2) await new Promise(r => setTimeout(r, 1500 * (attempt + 1)))
+            .order('created_at', { ascending: false }).order('id')
+            .range(offset, offset + 499).abortSignal(AbortSignal.timeout(15000))
+          if (result.error || !result.data) return { data: null, error: result.error?.message || 'Orders could not load' }
+          rows.push(...result.data)
+          if (result.data.length < 500) return { data: rows, error: null }
         }
-        return { data: null, error: 'max retries' }
       }
       const fcFabricsPromise = safeFCFabrics()
       const [ordRes, custRes, pricesRes, fabRes, expRes] = await Promise.all([
@@ -451,7 +453,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
         const refreshCatalog = catalogDirty
         catalogDirty = false
         void refreshCurrentStore.current(refreshCatalog)
-      }, 500)
+      }, 3000)
     }
 
     const channel = supabase.channel('offline-store-realtime')
@@ -483,7 +485,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
       if (loaded) policy.success()
       else policy.failure()
     }
-    const timer = window.setInterval(refresh, 60000)
+    const timer = window.setInterval(refresh, 120000)
     window.addEventListener('focus', refresh)
     window.addEventListener('online', refresh)
     document.addEventListener('visibilitychange', refresh)
