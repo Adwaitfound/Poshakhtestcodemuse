@@ -140,6 +140,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const fabricImage = drawing?.fabricPhotoUrl || material?.imageUrl
   const drawingReferences = drawing ? [
     ...(drawing.samplePhotos || []).map((src, index) => ({ src, label: `customer sample ${index + 1}`, kind: 'sample' as const })),
+    ...(drawing.designPhotos || []).map((src, index) => ({ src, label: `design reference ${index + 1}`, kind: 'design' as const })),
     ...(drawing.customerFabricPhotos || []).map((src, index) => ({ src, label: `customer fabric ${index + 1}`, kind: 'fabric' as const })),
     ...(drawing.measurementPhotos || []).map((src, index) => ({ src, label: `measurement sheet ${index + 1}`, kind: 'measurement' as const })),
     ...(drawing.materials || []).filter(reference => reference.sourceImageUrl).map(reference => ({ src: reference.sourceImageUrl!, label: reference.sourceItemName || 'purchased fabric', kind: 'fabric' as const })),
