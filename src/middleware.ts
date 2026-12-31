@@ -101,10 +101,10 @@ export async function middleware(request: NextRequest) {
       '/api/auth/login', '/api/auth/logout', '/api/auth/session', '/api/operations/data',
       '/api/fc/readymade', '/api/fc/checkout', '/api/fc/orders', '/api/fc/customers',
       '/api/fc/drafts', '/api/fc/daily-report', '/api/fc/tailoring', '/api/fc/tailors', '/api/fc/tailoring-stock', '/api/fc/measurement-book',
-      '/api/fc/stock-groups', '/api/fc/discounts', '/api/fc/discounts/quote', '/api/fc/discounts/sarees',
+      '/api/fc/stock-groups', '/api/fc/discounts', '/api/fc/discounts/quote', '/api/fc/discounts/sarees', '/api/fc/stock-insights', '/api/fc/draft-media',
       '/api/barcode/lookup', '/api/barcode/stock', '/api/barcode/label-prices',
       '/api/inventory/operations', '/api/inventory/incoming', '/api/inventory/store-units',
-      '/api/inventory/units', '/api/inventory/units/bulk-register', '/api/inventory/product-types',
+      '/api/inventory/units', '/api/inventory/units/bulk-register', '/api/inventory/product-types', '/api/inventory/price-guidance',
       '/api/inventory/fabric-selling', '/api/inventory/history',
       '/api/team/approvals', '/api/team/cash-counts', '/api/purchase-invoices',
       '/api/online-sku-master', '/api/online-sku-master/catalogue', '/api/online-sku-master/shopify',
@@ -125,8 +125,8 @@ export async function middleware(request: NextRequest) {
   // These handlers enforce live team sessions, store access and action-specific rights.
   if (['/api/fc/checkout', '/api/fc/orders', '/api/fc/customers', '/api/fc/drafts', '/api/fc/daily-report', '/api/fc/tailoring',
     '/api/fc/tailors', '/api/fc/tailoring-stock', '/api/fc/measurement-book', '/api/fc/stock-groups',
-    '/api/fc/discounts', '/api/fc/discounts/quote', '/api/fc/discounts/sarees',
-    '/api/inventory/product-types', '/api/inventory/fabric-selling', '/api/marketing/contacts'].includes(pathname)) return NextResponse.next()
+    '/api/fc/discounts', '/api/fc/discounts/quote', '/api/fc/discounts/sarees', '/api/fc/stock-insights', '/api/fc/draft-media',
+    '/api/inventory/product-types', '/api/inventory/fabric-selling', '/api/inventory/price-guidance', '/api/marketing/contacts'].includes(pathname)) return NextResponse.next()
   if (pathname.startsWith('/api/fc/order-media/')) return NextResponse.next()
   if (allowedAuthPaths.has(pathname) || pathname === '/api/barcode/label-prices') return NextResponse.next()
   if (['/api/team/approvals', '/api/team/cash-counts'].includes(pathname)) return NextResponse.next()

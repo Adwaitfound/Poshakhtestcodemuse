@@ -141,6 +141,7 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
   const [preserveDiscount, setPreserveDiscount] = useState(Number(editOrder?.discountTotal || 0) > 0)
   const [editBaseRevision, setEditBaseRevision] = useState(editOrder?.checkoutRevision ?? 0)
   const [error, setError] = useState('')
+  const [highlightedLineId, setHighlightedLineId] = useState('')
   const [fabricProfiles, setFabricProfiles] = useState<FabricSellingProfile[] | null>(null)
   const [fabricProfileError, setFabricProfileError] = useState('')
   const [fabricProfileAttempt, setFabricProfileAttempt] = useState(0)
@@ -308,6 +309,11 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
     setTailoringView(view)
     setStep(view === 'customer' ? 0 : view === 'review' || view === 'payment' ? 3 : 2)
     dialogRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  function showCheckoutLine(lineId: string) {
+    setHighlightedLineId(lineId)
+    goStep(1)
+    window.setTimeout(() => document.getElementById(`checkout-line-${lineId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350)
   }
   function goProductView(view: ProductView) {
     setProductView(view)
@@ -999,7 +1005,7 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
           {(tailoringOnly || productFlow) && <CheckoutHelp label="Step guidance">{stepGuidance}</CheckoutHelp>}</div>
           {!tailoringOnly && !productFlow && <p>{step === 0 ? editOrder ? 'Review the customer and order details.' : 'Add customer details to begin this bill.' : step === 1 ? 'Scan or browse stock to add items to the bill.' : step === 2 ? 'Add garments, fabric references and measurements.' : editOrder ? 'Review the correction and confirm any stock returns or refund.' : 'Review the bill and record the payment.'}</p>}
         </div>}
-        {error && <p role="alert" className="rounded-lg bg-red-950 p-3 text-red-200">{error}</p>}
+        {error && <div role="alert" className="space-y-2 rounded-lg bg-red-950 p-3 text-red-200"><p>{error}</p>{/physical identities|reconcile before checkout|not enough eligible stock|selected barcode is not available/i.test(error) && lines.length > 0 && <div className="space-y-2"><p className="text-xs font-bold">Stock check is blocking this bill at {storeId.toUpperCase()}. Tap the named item to jump to it in Products{lines.some(line => error.toLowerCase().includes(line.name.toLowerCase())) ? '' : ' — if no item is named above, check these lines one by one'}:</p><div className="flex flex-wrap gap-2">{lines.filter(line => !lines.some(candidate => error.toLowerCase().includes(candidate.name.toLowerCase())) || error.toLowerCase().includes(line.name.toLowerCase())).map(line => <button key={line.id} type="button" className={button} onClick={() => showCheckoutLine(line.id)}>{line.name}{line.size && line.size !== 'quantity' ? ` · ${line.size}` : ''} · {line.qty} {line.category === 'Fabric' ? 'm' : 'pc'}{line.barcodes.length ? ` · ${line.barcodes.join(', ')}` : ''} → Products</button>)}</div></div>}</div>}
         {!editOrder && draftMessage && <div className="checkout-draft-status"><p role="status">{draftDirty ? autosaveFailures >= 3 ? 'Unsaved changes · Save progress' : 'Changes will autosave…' : draftMessage.startsWith('Draft reopened') ? 'Draft reopened' : 'Progress saved online'}</p><CheckoutHelp label="Draft status">{draftMessage}{draftDirty && ' Changes since the last draft save have not been saved yet.'}</CheckoutHelp></div>}
         {!editOrder && autosaveStatus && <p role="status" className={`text-xs ${autosaveFailures ? 'text-amber-200' : 'text-emerald-300'}`}>{autosaveStatus}{!autosaveFailures && ' · if the app closes, reopen it from Saved drafts. Removed automatically once the bill is saved.'}</p>}
         {editOrder && draftMessage && <p role="status" className="rounded-xl bg-emerald-950 p-3 text-xs text-lime-200">{draftMessage}</p>}
@@ -1074,7 +1080,7 @@ export default function UnifiedCheckout({ stock, customers, prices, storeId, can
         {!editOrder && <BoughtTogether hints={stockHints} lines={lines} onAdd={addSuggested} onBrowse={name => { setQuery(''); setCategory(categories.find(entry => entry.toLowerCase() === name.toLowerCase()) || 'All'); setStockLimit(12); dialogRef.current?.querySelector('.checkout-stock-browser')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />}
         <section id="checkout-selected-stock" className="space-y-3"><div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-700 bg-emerald-900/30 p-3"><h3 className="text-sm font-bold">Your selected stock · {lines.length} item(s)</h3><span className="text-sm font-bold text-lime-200">{money(totals.material)}</span></div>
           {!lines.length && <p className="text-sm text-emerald-200">{productOnly ? 'No products selected yet. Add items above to start your bill.' : 'No stock selected. Add products above, or continue to Stitching for customer material.'}</p>}
-          {lines.map(line => <article key={line.id} data-selected-stock-card className="space-y-3 rounded-xl border border-emerald-700 p-3">
+          {lines.map(line => <article key={line.id} id={`checkout-line-${line.id}`} data-selected-stock-card className={`space-y-3 rounded-xl border p-3 ${highlightedLineId === line.id || error.toLowerCase().includes(line.name.toLowerCase()) ? 'border-red-400 bg-red-950/40 ring-2 ring-red-400' : 'border-emerald-700'}`}>
             <div className="flex flex-wrap gap-3">{line.imageUrl && <img src={line.imageUrl} alt={line.name} className="h-16 w-16 rounded object-cover" />}<div className="min-w-0 flex-1"><h4 className="break-words font-bold">{line.name}{line.size && line.size !== 'quantity' ? ` · ${line.size}` : ''}</h4><p className="text-sm">{money(line.price)} / {line.category === 'Fabric' ? 'm' : 'piece or set'} · {money(line.price * line.qty)}</p></div><button type="button" className={button} onClick={() => {
               if (line.jobs.length) { setError('Move the attached stitching jobs to another material, or remove those services, before removing this item.'); return }
               setLines(previous => previous.filter(item => item.id !== line.id)); setError('')
