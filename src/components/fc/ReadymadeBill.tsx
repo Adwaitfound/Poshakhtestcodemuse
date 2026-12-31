@@ -134,7 +134,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const paid = order.advancePaid ?? order.paidAmount ?? 0
   const balance = order.status === 'Cancelled' ? 0 : Math.max(0, Math.round((Number(total) - Number(paid)) * 100) / 100)
   const status = order.status === 'Cancelled' ? 'Cancelled' : balance > 0 ? 'Part payment' : 'Paid in full'
-  const drawings = (order.garments || []).filter(garment => garment.measurementBook)
+  const drawings = (order.garments || []).filter(garment => garment.measurementBook || garment.instructions?.trim() || Object.values(garment.measurements || {}).some(value => String(value).trim()) || garment.designPhotos?.length || garment.customerFabricPhotos?.length || garment.measurementPhotos?.length || garment.samplePhotos?.length)
   const drawing = drawings[drawingIndex]
   const material = order.items.find(item => drawing?.materialLineId && item.id === drawing.materialLineId)
   const fabricImage = drawing?.fabricPhotoUrl || material?.imageUrl
@@ -252,7 +252,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
             {drawings.length > 1 && <label>Garment <select aria-label="Drawing garment" value={drawingIndex} onChange={event => setDrawingIndex(Number(event.target.value))}>{drawings.map((garment, index) => <option key={garment.id || index} value={index}>{garment.type || 'Garment'} · {index + 1}</option>)}</select></label>}
             <div className="offline-bill-drawings-buttons">{(['customer', 'poshakh', 'tailor'] as const).map(copy => <button key={copy} type="button" disabled={output !== null} onClick={() => setDrawingCopy(copy)}>{copy === 'poshakh' ? 'Poshakh' : copy === 'tailor' ? 'Tailor' : 'Customer'} copy</button>)}</div>
             <p style={{ margin: '8px 0 0' }}>Tailor copies omit price fields. Check handwriting and instructions for prices before sharing.</p>
-          </> : <p>No saved drawing for this order yet.</p>}
+          </> : <p>No saved drawing or garment instructions for this order yet.</p>}
         </section>}
         <p className="offline-bill-output-message" style={{ textAlign: 'center', opacity: .85 }}>Scroll down to see the full bill ↓</p>
         {outputError && <p role="alert" className="offline-bill-output-message offline-bill-output-error">{outputError}</p>}

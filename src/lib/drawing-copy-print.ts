@@ -102,6 +102,13 @@ export function openDrawingPrintView(options: {
   renderSheet?: (sheet: HTMLElement) => Promise<string>
 }) {
   const { view, page, book, references, details, copy, format, logoUrl, preview = false } = options
+  const absoluteUrl = (src: string) => {
+    if (/^(data:|blob:|https?:)/i.test(src)) return src
+    for (const base of [logoUrl, view.opener?.location?.href, view.location?.href]) {
+      try { if (base) return new URL(src, base).href } catch { /* try next base */ }
+    }
+    return src
+  }
   const doc = view.document
   const size = format === 'thermal' ? '4in 6in' : format === 'portrait' ? 'A4 portrait' : 'A4 landscape'
   doc.title = drawingCopyFileName(copy, details)
@@ -228,7 +235,7 @@ export function openDrawingPrintView(options: {
     @media print {
       html, body { margin: 0; padding: 0; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact }
       .toolbar { display: none !important }
-      .sheet, .portrait .sheet, .thermal .sheet { width: 100%; height: 99vh; max-height: 99vh; margin: 0; padding: 6mm 8mm; break-after: page; break-inside: avoid; page-break-after: always; page-break-inside: avoid; overflow: hidden }
+      .sheet, .portrait .sheet, .thermal .sheet { width: 100%; height: 96vh; max-height: 96vh; margin: 0; padding: 4mm 6mm; break-after: page; break-inside: avoid; page-break-after: always; page-break-inside: avoid; overflow: hidden }
       .sheet:last-child { break-after: auto; page-break-after: auto }
       .workspace { min-height: 0 }
       .details { overflow: hidden }
@@ -305,6 +312,10 @@ export function openDrawingPrintView(options: {
   const printedPage = page.cloneNode(true) as SVGSVGElement
   printedPage.removeAttribute('style')
   printedPage.querySelectorAll('[data-editor-selection]').forEach(item => item.remove())
+  printedPage.querySelectorAll('image').forEach(item => {
+    const href = item.getAttribute('href') || item.getAttribute('xlink:href')
+    if (href && !href.startsWith('data:')) item.setAttribute('href', absoluteUrl(href))
+  })
   canvas.append(printedPage); drawing.append(drawingHeading, canvas)
   const info = make('aside', 'panel details')
   info.append(make('div', 'label', copy === 'tailor' ? 'Work details' : 'Garment details'))
@@ -334,14 +345,19 @@ export function openDrawingPrintView(options: {
       photoContainers.push(container)
       for (const reference of group.list) {
         const figure = make('figure'), img = make('img')
-        img.src = reference.src; img.alt = reference.label
-        figure.append(img, make('figcaption', '', reference.label)); container.append(figure)
+        img.alt = reference.label
+        img.src = absoluteUrl(reference.src); figure.append(img, make('figcaption', '', reference.label)); container.append(figure)
       }
       photo.append(make('h2', '', group.heading), container)
     }
   }
   const photoRefs = referenceGroups.reduce((total, group) => total + group.list.length, 0)
-  const instructionParagraph = make('p', 'instructions', details?.instructions?.trim() || 'None')
+  const handwritten = Boolean(book.strokes.length || book.texts?.length)
+  const typedInstructions = details?.instructions?.trim()
+  const instructionText = typedInstructions
+    ? handwritten ? `${typedInstructions}\nAlso follow the handwritten notes on the drawing above.` : typedInstructions
+    : handwritten ? 'See handwritten instructions on the drawing above.' : 'None'
+  const instructionParagraph = make('p', 'instructions', instructionText)
   const instructions = [make('h2', '', 'Garment instructions'), instructionParagraph]
   const work = make('div', 'work'), text = make('div', 'work-text'), photo = make('div', 'work-photo')
   factList.remove(); text.append(factList)
@@ -350,7 +366,7 @@ export function openDrawingPrintView(options: {
   work.append(text, photo); info.append(work)
   for (const placed of book.images) {
     const image = make('img')
-    image.src = placed.src; image.alt = ''; image.hidden = true
+    image.src = absoluteUrl(placed.src); image.alt = ''; image.hidden = true
     info.append(image)
   }
   workspace.append(drawing, info); sheet.append(workspace)
@@ -400,10 +416,10 @@ export function openDrawingPrintView(options: {
       footer(detailSheet, 'WORK DETAILS · CONTINUED')
       return panel
     }
-    const instructionText = details?.instructions?.trim() || 'None'
+    const continuationText = instructionText
     const chunkSize = format === 'thermal' ? 420 : format === 'portrait' ? 1100 : 800
     const chunks: string[] = []
-    for (const line of instructionText.split('\n')) {
+    for (const line of continuationText.split('\n')) {
       let rest = line
       while (rest.length > chunkSize) {
         const cut = Math.max(rest.lastIndexOf(' ', chunkSize), Math.floor(chunkSize * 0.6))
@@ -558,7 +574,8 @@ export function openDrawingPrintView(options: {
       let asset = assets.get(url)
       if (!asset) {
         asset = (async () => {
-          const response = await view.fetch(url)
+          const fetcher = view.opener && !view.opener.closed ? view.opener.fetch.bind(view.opener) : view.fetch.bind(view)
+          const response = await fetcher(url, { credentials: 'include' })
           if (!response.ok) throw new Error(`Could not load a print image (HTTP ${response.status}).`)
           const blob = await response.blob()
           return new Promise<string>((resolve, reject) => {
@@ -651,7 +668,7 @@ export function openDrawingPrintView(options: {
   share.onclick = () => busy(share, 'Preparing PDF…', async () => {
     if (!readyFile) {
       await buildPdf()
-      notice.textContent = 'PDF is ready. Tap Share PDF again, then choose Canon PRINT if listed.'
+      notice.textContent = 'PDF is ready. Tap Share PDF again. If Canon PRINT is not listed, tap Download PDF, open it in Files, then Share/Open in Canon PRINT.'
       return
     }
     try { await view.navigator.share({ files: [readyFile], title: doc.title }) }
