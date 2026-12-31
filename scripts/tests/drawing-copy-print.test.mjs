@@ -17,7 +17,7 @@ function fixture(copy, format, overrides = {}) {
     }
     get scrollHeight() {
       if (this.className.startsWith('measurements')) return 10 + this.children.flatMap(walk).filter(item => item.tag === 'tbody').reduce((n, body) => n + body.children.length * (this.className.includes('tight') ? 2 : this.className.includes('compact') ? 3 : 5), 0)
-      return this.className === 'panel details' && overrides.detailsOverflow ? 103 : 100
+      return (this.className === 'panel details' && overrides.detailsOverflow) || (this.className === 'instruction-band' && overrides.instructionsOverflow) ? 103 : 100
     }
     get clientWidth() { return 100 }
     get scrollWidth() { return 100 }
@@ -191,7 +191,7 @@ test('customer and Poshakh copies use the large-photo work layout in every print
       const text = work.children.find(item => item.className === 'work-text')
       const photo = work.children.find(item => item.className === 'work-photo')
       const fabrics = photo.children.find(item => item.className === 'fabrics')
-      assert.ok(text.children.some(item => item.textContent === 'Garment instructions'))
+      assert.ok(ui.elements().some(item => item.className === 'instruction-band' && item.children.some(child => child.textContent === 'Garment instructions')))
       assert.ok(text.children.some(item => item.textContent === 'Garment charges'))
       assert.ok(text.children.some(item => item.textContent === '₹300'))
       assert.ok(photo.children.some(item => item.textContent === 'Fabric reference'))
@@ -225,7 +225,7 @@ test('tailor copy prints a scannable slip QR only when the outfit is saved', () 
 
 
 test('long garment instructions continue cleanly instead of clipping on page 1', async () => {
-  const overflow = fixture('tailor', 'landscape', { detailsOverflow: true, details: { instructions: Array.from({length: 40}, (_, i) => `Instruction line ${i + 1}: keep the neckline exactly as discussed.`).join('\n') } })
+  const overflow = fixture('tailor', 'landscape', { instructionsOverflow: true, details: { instructions: Array.from({length: 40}, (_, i) => `Instruction line ${i + 1}: keep the neckline exactly as discussed.`).join('\n') } })
   const sheets = overflow.elements().filter(item => item.className.startsWith('sheet'))
   const walk = item => [item, ...item.children.flatMap(walk)]
   const first = walk(sheets[0]).map(item => item.textContent)
@@ -235,4 +235,13 @@ test('long garment instructions continue cleanly instead of clipping on page 1',
   assert.ok(all.includes('Instruction line 1:') && all.includes('Instruction line 40:'))
   await overflow.print()
   assert.equal(overflow.printCalls, 1)
+})
+
+
+test('tailor instructions sit in a full-width page-1 band for Canon PDF rendering', () => {
+  const ui = fixture('tailor', 'landscape', { details: { instructions: 'Keep sleeves elbow length.\nAdd lining.' } })
+  const band = ui.elements().find(item => item.className === 'instruction-band')
+  assert.ok(band)
+  assert.deepEqual(band.children.map(item => item.textContent), ['Garment instructions', 'Keep sleeves elbow length.\nAdd lining.'])
+  assert.ok(ui.elements().some(item => item.className === 'notice' && item.textContent.includes('Canon PRINT') && item.textContent.includes('A4 landscape') && item.textContent.includes('Fit entire page')))
 })

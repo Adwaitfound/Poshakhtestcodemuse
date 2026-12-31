@@ -141,6 +141,13 @@ export function openDrawingPrintView(options: {
     .details p { margin: 0; font-size: 9pt }
     .details .instructions { font-size: 10.5pt; font-weight: 700; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
     .thermal .details .instructions { font-size: 8.5pt }
+    .instruction-band { flex: none; margin-top: 4mm; max-height: 38mm; overflow: hidden; border: .35mm solid #315e46; border-radius: 2mm; padding: 3mm 4mm; background: #fff }
+    .instruction-band h2 { margin: 0 0 1.5mm; font-size: 11pt }
+    .instruction-band .instructions { margin: 0; font-size: 11pt; font-weight: 700; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
+    .portrait .instruction-band { max-height: 52mm }
+    .thermal .instruction-band { margin-top: .06in; max-height: 1.35in; padding: .06in; border-color: #111 }
+    .thermal .instruction-band h2 { font-size: 9pt; margin-bottom: .02in }
+    .thermal .instruction-band .instructions { font-size: 8.5pt }
     .fabrics { display: flex; flex-wrap: wrap; gap: 2mm }
     figure { margin: 0; width: 22mm; font-size: 7pt }
     figure img { width: 22mm; height: 18mm; object-fit: contain }
@@ -237,7 +244,7 @@ export function openDrawingPrintView(options: {
     return node
   }
   const toolbar = make('div', 'toolbar')
-  const notice = make('p', 'notice', `Review every page and image.${copy === 'tailor' ? ' Check the drawing and instructions for handwritten prices before sharing.' : ''} Print, download or share uses the same pages. For the Canon app, tap Share and pick Canon PRINT, or open the downloaded PDF in it.`)
+  const notice = make('p', 'notice', `Review every page and image.${copy === 'tailor' ? ' Check the drawing and instructions for handwritten prices before sharing.' : ''} Print, download or share uses the same pages. For Canon PRINT, share/open the PDF, choose ${format === 'thermal' ? '4 × 6' : `A4 ${format}`}, Fit entire page, and print all pages.`)
   const action = make('button', '', 'Print')
   action.type = 'button'
   const download = make('button', '', 'Download PDF')
@@ -337,7 +344,7 @@ export function openDrawingPrintView(options: {
   const instructionParagraph = make('p', 'instructions', details?.instructions?.trim() || 'None')
   const instructions = [make('h2', '', 'Garment instructions'), instructionParagraph]
   const work = make('div', 'work'), text = make('div', 'work-text'), photo = make('div', 'work-photo')
-  factList.remove(); text.append(factList, ...instructions)
+  factList.remove(); text.append(factList)
   if (copy !== 'tailor') text.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
   buildReferenceGroups(photo)
   work.append(text, photo); info.append(work)
@@ -347,6 +354,9 @@ export function openDrawingPrintView(options: {
     info.append(image)
   }
   workspace.append(drawing, info); sheet.append(workspace)
+  const instructionBand = make('section', 'instruction-band')
+  instructionBand.append(...instructions)
+  sheet.append(instructionBand)
   function measurements(target: HTMLElement, continued: boolean, pairs = 2, density = '') {
     const section = make('section', ['measurements', density, pairs === 3 ? 'pairs-3' : ''].filter(Boolean).join(' '))
     const heading = make('div', 'measurement-heading')
@@ -378,7 +388,7 @@ export function openDrawingPrintView(options: {
   // If work details still do not fit, repeat them in full on continuation
   // page(s) instead of clipping them or blocking printing altogether.
   let detailsContinued = false
-  if (overflows(info)) {
+  if (overflows(info) || overflows(instructionBand)) {
     detailsContinued = true
     instructionParagraph.textContent = 'See Garment instructions on the next page.'
     const addDetailSheet = () => {
@@ -517,7 +527,7 @@ export function openDrawingPrintView(options: {
     }
     if (broken) notice.textContent = `${broken} image(s) could not load and are shown as labelled placeholders. Everything else will print.`
     const sheetOverflow = sheets.some((item, index) => !(detailsContinued && index === 0) && overflows(item))
-    if ((!detailsContinued && overflows(info)) || sheetOverflow) {
+    if ((!detailsContinued && (overflows(info) || overflows(instructionBand))) || sheetOverflow) {
       notice.textContent = 'The drawing details do not fit. Shorten the instructions or reduce fabric references before printing.'
       return false
     }
