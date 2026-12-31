@@ -17,7 +17,7 @@ function fixture(copy, format, overrides = {}) {
     }
     get scrollHeight() {
       if (this.className.startsWith('measurements')) return 10 + this.children.flatMap(walk).filter(item => item.tag === 'tbody').reduce((n, body) => n + body.children.length * (this.className.includes('tight') ? 2 : this.className.includes('compact') ? 3 : 5), 0)
-      return this.className === 'panel details' && overrides.detailsOverflow ? 103 : 100
+      return (this.className === 'panel details' && overrides.detailsOverflow) || (this.className === 'instruction-band' && overrides.instructionsOverflow) ? 103 : 100
     }
     get clientWidth() { return 100 }
     get scrollWidth() { return 100 }
@@ -34,7 +34,7 @@ function fixture(copy, format, overrides = {}) {
   const details = { type: 'Kurta', customerName: 'Customer', orderNumber: 'BR-1', orderDate: '2026-11-13',
     measurements: Object.fromEntries(Array.from({ length: 19 }, (_, i) => [`Field ${i + 1}`, String(i + 1)])),
     unit: 'in', confirmed: true, instructions: 'No special instructions', billTotal: 900, paid: 200, garmentCharge: 300, ...overrides.details }
-  openDrawingPrintView({ view, page, book: { version: 1, background: 'blank', images: [], strokes: [] }, references: overrides.references || [], details, copy, format, logoUrl: '/drawing-copy-logo.png', renderSheet: overrides.renderSheet ?? (async sheet => `data:image/jpeg;base64,${sheet.className}`) })
+  openDrawingPrintView({ view, page, book: overrides.book || { version: 1, background: 'blank', images: [], strokes: [] }, references: overrides.references || [], details, copy, format, logoUrl: 'https://app.poshakhfabrics.com/drawing-copy-logo.png', renderSheet: overrides.renderSheet ?? (async sheet => `data:image/jpeg;base64,${sheet.className}`) })
   const elements = () => walk(doc.body)
   return { elements, doc, details, selection, print: () => elements().find(item => item.tag === 'button').onclick(), get printCalls() { return printCalls }, opener, get titleDuringPrint() { return titleDuringPrint } }
 }
@@ -42,7 +42,7 @@ function fixture(copy, format, overrides = {}) {
 test('print is native (no rendered-image pages) so iOS AirPrint cannot split sheets', async () => {
   const ui = fixture('tailor', 'landscape')
   const css = ui.doc.head.children[0].textContent
-  assert.match(css, /height: 99vh/)
+  assert.match(css, /height: 96vh/)
   assert.doesNotMatch(css, /print-pages/)
   await ui.print()
   assert.equal(ui.printCalls, 1)
@@ -110,7 +110,7 @@ test('tailor paper sizes omit generated charges and payments from all pages', ()
 
 test('broken images become labelled placeholders and overflowing details continue on extra pages', async () => {
   const missing = fixture('tailor', 'portrait', { references: [{ src: '/gone.jpg', label: 'design reference 1', kind: 'design' }] })
-  missing.elements().find(item => item.tag === 'img' && item.src === '/gone.jpg').naturalWidth = 0
+  missing.elements().find(item => item.tag === 'img' && item.src === 'https://app.poshakhfabrics.com/gone.jpg').naturalWidth = 0
   await missing.print()
   assert.equal(missing.printCalls, 1)
   assert.ok(missing.elements().some(item => item.className === 'missing-image' && item.textContent.includes('design reference 1')))
@@ -135,7 +135,7 @@ test('tailor copy keeps design and work details on page 1 and every measurement 
   const walk = item => [item, ...item.children.flatMap(walk)]
   const sheets = ui.elements().filter(item => item.className.startsWith('sheet'))
   const first = walk(sheets[0]).map(item => item.textContent)
-  for (const value of ['Kurta × 2', '8 Dec 2026', 'Customer fabric · 2.5 m', 'Lining, Piping', 'Instructions']) assert.ok(first.includes(value), value)
+  for (const value of ['Kurta × 2', '8 Dec 2026', 'Customer fabric · 2.5 m', 'Lining, Piping', 'Garment instructions']) assert.ok(first.includes(value), value)
   assert.ok(!first.some(value => value.startsWith('Field ')))
   const measured = sheets.slice(1).flatMap(walk).filter(item => item.tag === 'td' && item.textContent.startsWith('Field ')).map(item => item.textContent)
   assert.deepEqual([...measured].sort((a, b) => Number(a.slice(6)) - Number(b.slice(6))), Object.keys(ui.details.measurements))
@@ -191,7 +191,7 @@ test('customer and Poshakh copies use the large-photo work layout in every print
       const text = work.children.find(item => item.className === 'work-text')
       const photo = work.children.find(item => item.className === 'work-photo')
       const fabrics = photo.children.find(item => item.className === 'fabrics')
-      assert.ok(text.children.some(item => item.textContent === 'Instructions'))
+      assert.ok(ui.elements().some(item => item.className === 'instruction-band' && item.children.some(child => child.textContent === 'Garment instructions')))
       assert.ok(text.children.some(item => item.textContent === 'Garment charges'))
       assert.ok(text.children.some(item => item.textContent === '₹300'))
       assert.ok(photo.children.some(item => item.textContent === 'Fabric reference'))
@@ -208,7 +208,7 @@ test('tailor copy shows the customer sample photo above the fabric reference', (
   const photo = ui.elements().find(item => item.className === 'work-photo')
   const headings = photo.children.filter(item => item.tag === 'h2').map(item => item.textContent)
   assert.deepEqual(headings, ['Customer sample · match this', 'Fabric reference'])
-  assert.ok(ui.elements().some(item => item.tag === 'img' && item.src === '/sample.jpg'))
+  assert.ok(ui.elements().some(item => item.tag === 'img' && item.src === 'https://app.poshakhfabrics.com/sample.jpg'))
 })
 
 test('tailor copy prints a scannable slip QR only when the outfit is saved', () => {
@@ -221,4 +221,35 @@ test('tailor copy prints a scannable slip QR only when the outfit is saved', () 
   assert.match(qr('tailor')[0].src, /^data:image\/svg\+xml/)
   assert.equal(qr('customer').length, 0)
   assert.equal(fixture('tailor', 'landscape').elements().filter(item => item.className === 'slip-qr').length, 0)
+})
+
+
+test('long garment instructions continue cleanly instead of clipping on page 1', async () => {
+  const overflow = fixture('tailor', 'landscape', { instructionsOverflow: true, details: { instructions: Array.from({length: 40}, (_, i) => `Instruction line ${i + 1}: keep the neckline exactly as discussed.`).join('\n') } })
+  const sheets = overflow.elements().filter(item => item.className.startsWith('sheet'))
+  const walk = item => [item, ...item.children.flatMap(walk)]
+  const first = walk(sheets[0]).map(item => item.textContent)
+  assert.ok(first.includes('See Garment instructions on the next page.'))
+  assert.ok(!first.some(text => text.includes('Instruction line 40')))
+  const all = overflow.elements().map(item => item.textContent).join('\n')
+  assert.ok(all.includes('Instruction line 1:') && all.includes('Instruction line 40:'))
+  await overflow.print()
+  assert.equal(overflow.printCalls, 1)
+})
+
+
+test('tailor instructions sit in a full-width page-1 band for Canon PDF rendering', () => {
+  const ui = fixture('tailor', 'landscape', { details: { instructions: 'Keep sleeves elbow length.\nAdd lining.' } })
+  const band = ui.elements().find(item => item.className === 'instruction-band')
+  assert.ok(band)
+  assert.deepEqual(band.children.map(item => item.textContent), ['Garment instructions', 'Keep sleeves elbow length.\nAdd lining.'])
+  assert.ok(ui.elements().some(item => item.className === 'notice' && item.textContent.includes('Canon PRINT') && item.textContent.includes('A4 landscape') && item.textContent.includes('Fit entire page')))
+})
+
+
+test('handwritten drawing notes are called out when typed instructions are empty', () => {
+  const ui = fixture('tailor', 'landscape', { details: { instructions: '' }, book: { version: 1, background: 'blank', images: [], strokes: [{ points: [[1,1]], width: 2, color: '#111111', opacity: 1 }] }, references: [{ src: '/api/fc/order-media/123', label: 'customer fabric 1', kind: 'fabric' }] })
+  const band = ui.elements().find(item => item.className === 'instruction-band')
+  assert.ok(band.children.some(item => item.textContent === 'See handwritten instructions on the drawing above.'))
+  assert.ok(ui.elements().some(item => item.tag === 'img' && item.src === 'https://app.poshakhfabrics.com/api/fc/order-media/123'))
 })

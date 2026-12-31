@@ -102,6 +102,13 @@ export function openDrawingPrintView(options: {
   renderSheet?: (sheet: HTMLElement) => Promise<string>
 }) {
   const { view, page, book, references, details, copy, format, logoUrl, preview = false } = options
+  const absoluteUrl = (src: string) => {
+    if (/^(data:|blob:|https?:)/i.test(src)) return src
+    for (const base of [logoUrl, view.opener?.location?.href, view.location?.href]) {
+      try { if (base) return new URL(src, base).href } catch { /* try next base */ }
+    }
+    return src
+  }
   const doc = view.document
   const size = format === 'thermal' ? '4in 6in' : format === 'portrait' ? 'A4 portrait' : 'A4 landscape'
   doc.title = drawingCopyFileName(copy, details)
@@ -139,6 +146,15 @@ export function openDrawingPrintView(options: {
     .details { overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap }
     .details h2 { font-size: 10pt; margin: 3mm 0 1mm }
     .details p { margin: 0; font-size: 9pt }
+    .details .instructions { font-size: 10.5pt; font-weight: 700; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
+    .thermal .details .instructions { font-size: 8.5pt }
+    .instruction-band { flex: none; margin-top: 4mm; max-height: 38mm; overflow: hidden; border: .35mm solid #315e46; border-radius: 2mm; padding: 3mm 4mm; background: #fff }
+    .instruction-band h2 { margin: 0 0 1.5mm; font-size: 11pt }
+    .instruction-band .instructions { margin: 0; font-size: 11pt; font-weight: 700; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
+    .portrait .instruction-band { max-height: 52mm }
+    .thermal .instruction-band { margin-top: .06in; max-height: 1.35in; padding: .06in; border-color: #111 }
+    .thermal .instruction-band h2 { font-size: 9pt; margin-bottom: .02in }
+    .thermal .instruction-band .instructions { font-size: 8.5pt }
     .fabrics { display: flex; flex-wrap: wrap; gap: 2mm }
     figure { margin: 0; width: 22mm; font-size: 7pt }
     figure img { width: 22mm; height: 18mm; object-fit: contain }
@@ -219,7 +235,7 @@ export function openDrawingPrintView(options: {
     @media print {
       html, body { margin: 0; padding: 0; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact }
       .toolbar { display: none !important }
-      .sheet, .portrait .sheet, .thermal .sheet { width: 100%; height: 99vh; max-height: 99vh; margin: 0; padding: 6mm 8mm; break-after: page; break-inside: avoid; page-break-after: always; page-break-inside: avoid; overflow: hidden }
+      .sheet, .portrait .sheet, .thermal .sheet { width: 100%; height: 96vh; max-height: 96vh; margin: 0; padding: 4mm 6mm; break-after: page; break-inside: avoid; page-break-after: always; page-break-inside: avoid; overflow: hidden }
       .sheet:last-child { break-after: auto; page-break-after: auto }
       .workspace { min-height: 0 }
       .details { overflow: hidden }
@@ -235,7 +251,7 @@ export function openDrawingPrintView(options: {
     return node
   }
   const toolbar = make('div', 'toolbar')
-  const notice = make('p', 'notice', `Review every page and image.${copy === 'tailor' ? ' Check the drawing and instructions for handwritten prices before sharing.' : ''} Print, download or share uses the same pages. For the Canon app, tap Share and pick Canon PRINT, or open the downloaded PDF in it.`)
+  const notice = make('p', 'notice', `Review every page and image.${copy === 'tailor' ? ' Check the drawing and instructions for handwritten prices before sharing.' : ''} Print, download or share uses the same pages. For Canon PRINT, share/open the PDF, choose ${format === 'thermal' ? '4 × 6' : `A4 ${format}`}, Fit entire page, and print all pages.`)
   const action = make('button', '', 'Print')
   action.type = 'button'
   const download = make('button', '', 'Download PDF')
@@ -296,6 +312,10 @@ export function openDrawingPrintView(options: {
   const printedPage = page.cloneNode(true) as SVGSVGElement
   printedPage.removeAttribute('style')
   printedPage.querySelectorAll('[data-editor-selection]').forEach(item => item.remove())
+  printedPage.querySelectorAll('image').forEach(item => {
+    const href = item.getAttribute('href') || item.getAttribute('xlink:href')
+    if (href && !href.startsWith('data:')) item.setAttribute('href', absoluteUrl(href))
+  })
   canvas.append(printedPage); drawing.append(drawingHeading, canvas)
   const info = make('aside', 'panel details')
   info.append(make('div', 'label', copy === 'tailor' ? 'Work details' : 'Garment details'))
@@ -325,25 +345,34 @@ export function openDrawingPrintView(options: {
       photoContainers.push(container)
       for (const reference of group.list) {
         const figure = make('figure'), img = make('img')
-        img.src = reference.src; img.alt = reference.label
-        figure.append(img, make('figcaption', '', reference.label)); container.append(figure)
+        img.alt = reference.label
+        img.src = absoluteUrl(reference.src); figure.append(img, make('figcaption', '', reference.label)); container.append(figure)
       }
       photo.append(make('h2', '', group.heading), container)
     }
   }
   const photoRefs = referenceGroups.reduce((total, group) => total + group.list.length, 0)
-  const instructions = [make('h2', '', 'Instructions'), make('p', '', details?.instructions || 'None')]
+  const handwritten = Boolean(book.strokes.length || book.texts?.length)
+  const typedInstructions = details?.instructions?.trim()
+  const instructionText = typedInstructions
+    ? handwritten ? `${typedInstructions}\nAlso follow the handwritten notes on the drawing above.` : typedInstructions
+    : handwritten ? 'See handwritten instructions on the drawing above.' : 'None'
+  const instructionParagraph = make('p', 'instructions', instructionText)
+  const instructions = [make('h2', '', 'Garment instructions'), instructionParagraph]
   const work = make('div', 'work'), text = make('div', 'work-text'), photo = make('div', 'work-photo')
-  factList.remove(); text.append(factList, ...instructions)
+  factList.remove(); text.append(factList)
   if (copy !== 'tailor') text.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
   buildReferenceGroups(photo)
   work.append(text, photo); info.append(work)
   for (const placed of book.images) {
     const image = make('img')
-    image.src = placed.src; image.alt = ''; image.hidden = true
+    image.src = absoluteUrl(placed.src); image.alt = ''; image.hidden = true
     info.append(image)
   }
   workspace.append(drawing, info); sheet.append(workspace)
+  const instructionBand = make('section', 'instruction-band')
+  instructionBand.append(...instructions)
+  sheet.append(instructionBand)
   function measurements(target: HTMLElement, continued: boolean, pairs = 2, density = '') {
     const section = make('section', ['measurements', density, pairs === 3 ? 'pairs-3' : ''].filter(Boolean).join(' '))
     const heading = make('div', 'measurement-heading')
@@ -375,8 +404,9 @@ export function openDrawingPrintView(options: {
   // If work details still do not fit, repeat them in full on continuation
   // page(s) instead of clipping them or blocking printing altogether.
   let detailsContinued = false
-  if (overflows(info)) {
+  if (overflows(info) || overflows(instructionBand)) {
     detailsContinued = true
+    instructionParagraph.textContent = 'See Garment instructions on the next page.'
     const addDetailSheet = () => {
       const detailSheet = createSheet(true)
       detailSheet.className += ' detail-continuation'
@@ -386,10 +416,19 @@ export function openDrawingPrintView(options: {
       footer(detailSheet, 'WORK DETAILS · CONTINUED')
       return panel
     }
-    const instructionText = details?.instructions || 'None'
-    const chunkSize = format === 'thermal' ? 650 : format === 'portrait' ? 2000 : 1500
+    const continuationText = instructionText
+    const chunkSize = format === 'thermal' ? 420 : format === 'portrait' ? 1100 : 800
     const chunks: string[] = []
-    for (let index = 0; index < instructionText.length; index += chunkSize) chunks.push(instructionText.slice(index, index + chunkSize))
+    for (const line of continuationText.split('\n')) {
+      let rest = line
+      while (rest.length > chunkSize) {
+        const cut = Math.max(rest.lastIndexOf(' ', chunkSize), Math.floor(chunkSize * 0.6))
+        chunks.push(rest.slice(0, cut).trim())
+        rest = rest.slice(cut).trim()
+      }
+      if (chunks.length && chunks[chunks.length - 1].length + rest.length + 1 <= chunkSize) chunks[chunks.length - 1] += `\n${rest}`
+      else chunks.push(rest)
+    }
     if (!chunks.length) chunks.push('None')
     chunks.forEach((chunk, index) => {
       const panel = addDetailSheet()
@@ -398,7 +437,7 @@ export function openDrawingPrintView(options: {
         for (const [label, value] of facts) list.append(make('dt', '', label), make('dd', '', value))
         panel.append(list)
       }
-      panel.append(make('h2', '', index === 0 ? 'Instructions' : 'Instructions · continued'), make('p', '', chunk))
+      panel.append(make('h2', '', index === 0 ? 'Garment instructions' : 'Garment instructions · continued'), make('p', 'instructions', chunk))
       if (copy !== 'tailor' && index === 0) panel.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
     })
     const perPage = format === 'thermal' ? 2 : 4
@@ -504,7 +543,7 @@ export function openDrawingPrintView(options: {
     }
     if (broken) notice.textContent = `${broken} image(s) could not load and are shown as labelled placeholders. Everything else will print.`
     const sheetOverflow = sheets.some((item, index) => !(detailsContinued && index === 0) && overflows(item))
-    if ((!detailsContinued && overflows(info)) || sheetOverflow) {
+    if ((!detailsContinued && (overflows(info) || overflows(instructionBand))) || sheetOverflow) {
       notice.textContent = 'The drawing details do not fit. Shorten the instructions or reduce fabric references before printing.'
       return false
     }
@@ -535,7 +574,8 @@ export function openDrawingPrintView(options: {
       let asset = assets.get(url)
       if (!asset) {
         asset = (async () => {
-          const response = await view.fetch(url)
+          const fetcher = view.opener && !view.opener.closed ? view.opener.fetch.bind(view.opener) : view.fetch.bind(view)
+          const response = await fetcher(url, { credentials: 'include' })
           if (!response.ok) throw new Error(`Could not load a print image (HTTP ${response.status}).`)
           const blob = await response.blob()
           return new Promise<string>((resolve, reject) => {
@@ -628,7 +668,7 @@ export function openDrawingPrintView(options: {
   share.onclick = () => busy(share, 'Preparing PDF…', async () => {
     if (!readyFile) {
       await buildPdf()
-      notice.textContent = 'PDF is ready. Tap Share PDF again, then choose Canon PRINT if listed.'
+      notice.textContent = 'PDF is ready. Tap Share PDF again. If Canon PRINT is not listed, tap Download PDF, open it in Files, then Share/Open in Canon PRINT.'
       return
     }
     try { await view.navigator.share({ files: [readyFile], title: doc.title }) }
