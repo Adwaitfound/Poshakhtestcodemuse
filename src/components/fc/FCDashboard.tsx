@@ -24,6 +24,14 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
     hideRevenue?: boolean
 }) {
     const [showAllBalance, setShowAllBalance] = useState(false)
+    const [showDivision, setShowDivision] = useState(() => {
+        try { return sessionStorage.getItem('poshakh-revenue-division-open') === '1' } catch { return false }
+    })
+    const toggleDivision = () => setShowDivision(open => {
+        const next = !open
+        try { sessionStorage.setItem('poshakh-revenue-division-open', next ? '1' : '0') } catch {}
+        return next
+    })
     const now = new Date()
     const today = now.toDateString()
 
@@ -88,9 +96,18 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
                 )
                 return (
                 <div className="bg-gradient-to-br from-emerald-700 to-emerald-800 rounded-3xl p-5 shadow-xl">
-                    <p className="text-emerald-100 text-xs font-bold uppercase mb-1">{stats.monthLabel} revenue{storeLabel ? ` · ${storeLabel}` : ''}</p>
-                    <p className="text-3xl font-bold text-white">{money(d.currentRevenue)}</p>
-                    <p className="text-emerald-100 text-xs mb-3">Orders taken in {stats.monthShort} · {d.currentOrderCount} bill{d.currentOrderCount === 1 ? '' : 's'} (cancelled excluded)</p>
+                    <button type="button" onClick={toggleDivision} aria-expanded={showDivision} aria-controls="revenue-division-details" className="flex min-h-11 w-full items-start justify-between gap-3 rounded-2xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                        <span className="min-w-0">
+                            <span className="block text-emerald-100 text-xs font-bold uppercase mb-1">{stats.monthLabel} revenue{storeLabel ? ` · ${storeLabel}` : ''}</span>
+                            <span className="block text-3xl font-bold text-white">{money(d.currentRevenue)}</span>
+                            <span className="block text-emerald-100 text-xs mt-1">Orders taken in {stats.monthShort} · {d.currentOrderCount} bill{d.currentOrderCount === 1 ? '' : 's'} (cancelled excluded)</span>
+                        </span>
+                        <span className="mt-1 flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-2 text-xs font-bold text-white">
+                            {showDivision ? 'Hide division' : 'Show division'}
+                            <span aria-hidden="true" className={`inline-block transition-transform ${showDivision ? 'rotate-180' : ''}`}>⌄</span>
+                        </span>
+                    </button>
+                    {showDivision && <div id="revenue-division-details" className="mt-3">
 
                     <div className="rounded-2xl bg-emerald-950/30 px-3 py-2">
                         <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-200">{stats.monthShort} orders — where the revenue stands</p>
@@ -124,6 +141,7 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
                         Collected in {stats.monthShort} also includes money received for older orders, so it will not match {stats.monthShort} revenue on its own.
                         {d.unknownCollectionCount > 0 && ` ${d.unknownCollectionCount} historical bill(s) have payments without a verified receipt date (${money(d.unknownCollectionAmount)}): counted in paid so far, excluded from collected-in-${stats.monthShort}.`}
                     </p>
+                    </div>}
                 </div>
                 )
             })()}
