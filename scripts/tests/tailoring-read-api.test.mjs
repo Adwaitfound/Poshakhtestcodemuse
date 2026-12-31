@@ -186,3 +186,31 @@ test('read-only material enrichment never resolves another customer or store', a
   }
   assert.equal(order.garments[0].sourceItemName, undefined)
 })
+
+test('tailor payout range lists jobs sent to one tailor between inclusive dates', () => {
+  const { tailorJobsSentInRange } = appModule('@/lib/customer-tailoring')
+  const orders = [
+    { id: 'o1', orderNumber: 'BR-R-1', customerName: 'Asha', status: 'Pending', garments: [
+      { id: 'j1', type: 'Kurta', quantity: 1, tailorName: 'AZIM', tailoringStage: 'Received from tailor', tailoringHistory: [
+        { action: 'send', stage: 'Sent to tailor', at: '2026-12-12T05:00:00Z', tailorName: 'AZI' },
+        { action: 'receive', stage: 'Received from tailor', at: '2026-12-18T05:00:00Z', tailorName: 'Azeem Bhai' },
+        { action: 'send', stage: 'Sent to tailor', at: '2026-12-20T05:00:00Z', tailorName: 'Azeem bhai' },
+      ] },
+      { id: 'j2', type: 'Blouse', quantity: 2, tailorName: 'Other', sentToTailor: { sentAt: '2026-12-15T05:00:00Z', sentBy: 'Sayali' } },
+    ] },
+    { id: 'o2', orderNumber: 'BR-R-2', customerName: 'Meera', status: 'Pending', garments: [
+      { id: 'j3', type: 'Dress', quantity: 1, tailorName: 'Azeem Bhai', sentToTailor: { sentAt: '2026-12-24T18:00:00Z', sentBy: 'Sayali' } },
+      { id: 'j4', type: 'Top', quantity: 1, tailorName: 'Azeem Bhai', sentToTailor: { sentAt: '2026-12-25T05:00:00Z', sentBy: 'Sayali' } },
+    ] },
+  ]
+  const rows = tailorJobsSentInRange(orders, 'Azeem Bhai', '2026-12-12', '2026-12-24')
+  assert.equal(rows.length, 2)
+  assert.equal(new Set(rows.map(row => row.orderId)).size, 2)
+  assert.deepEqual(rows[0].sentDates, ['2026-12-12', '2026-12-20'])
+  assert.equal(rows[0].trips, 2)
+  assert.equal(rows[0].tailor, 'Azeem')
+  assert.deepEqual(rows[0].recordedNames, ['AZI', 'Azeem bhai'])
+  assert.equal(rows[0].receivedDate, '2026-12-18')
+  assert.deepEqual(rows[1].sentDates, ['2026-12-24'])
+  assert.equal(tailorJobsSentInRange(orders, 'Azeem Bhai', '2026-12-24', '2026-12-12').length, 0)
+})

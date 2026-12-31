@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ClipboardList, QrCode, RefreshCw, Search, Settings2, Wallet } from 'lucide-react'
 import { indiaDate } from '@/lib/offline-order-dates'
-import { isTailoringOrder, tailorHandoverTally, tailoringStage, TAILORING_STAGES, type CustomerOrder } from '@/lib/customer-tailoring'
+import { canonicalTailorName, isTailoringOrder, TAILOR_MASTERS, tailorJobsSentInRange, tailoringStage, TAILORING_STAGES, type CustomerOrder } from '@/lib/customer-tailoring'
 import CustomerAppSource from './CustomerAppSource'
 import { appOrderTone } from '@/lib/order-currency'
 import TailorOrderFinance from './TailorOrderFinance'
@@ -24,7 +24,7 @@ const floorPanel = 'rounded-2xl border border-gray-800 bg-[#111]'
 const floorViews = [
   { id: 'jobs', label: 'Jobs', icon: ClipboardList, admin: false },
   { id: 'scan', label: 'Scan returned slips', icon: QrCode, admin: false },
-  { id: 'weekly', label: 'Weekly tally', icon: CalendarDays, admin: false },
+  { id: 'weekly', label: 'Payout by dates', icon: CalendarDays, admin: false },
   { id: 'payments', label: 'Payments & margin', icon: Wallet, admin: true },
   { id: 'rates', label: 'Tailor cost per outfit', icon: Settings2, admin: true },
 ] as const
@@ -248,12 +248,13 @@ export default function TailoringQueue({ orders, onOpen, storeId = 'fc', floor }
   const [tailorData, setTailorData] = useState<TailorRateData | null>(null)
   const [financeReload, setFinanceReload] = useState(0)
   const isFloor = !!floor
-  const [week, setWeek] = useState(() => {
+  const [rangeStart, setRangeStart] = useState(() => {
     const date = new Date(`${indiaDate()}T00:00:00Z`)
     date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7)
     return date.toISOString().slice(0, 10)
   })
-  const weekEnd = week ? new Date(Date.parse(week) + 6 * 86400000).toISOString().slice(0, 10) : ''
+  const [rangeEnd, setRangeEnd] = useState(() => indiaDate())
+  const [payoutTailor, setPayoutTailor] = useState('Azeem')
   const revision = floor?.revision
   useEffect(() => {
     const controller = new AbortController()
@@ -382,11 +383,27 @@ export default function TailoringQueue({ orders, onOpen, storeId = 'fc', floor }
   const [visibleCount, setVisibleCount] = useState(50)
   const jobs = useMemo(() => (fullOrders || (isFloor ? [] : orders)).filter(order => (isFloor || order.status !== 'Cancelled') && isTailoringOrder(order))
     .flatMap(order => (order.garments || []).map(job => ({ order, job, stage: order.status === 'Cancelled' ? 'Cancelled' : tailoringStage(job, order) }))), [fullOrders, orders, isFloor])
-  const tally = useMemo(() => fullOrders && week && weekEnd ? tailorHandoverTally(fullOrders, week, weekEnd) : [], [fullOrders, week, weekEnd])
-  const tailors = Array.from(new Set(jobs.map(entry => entry.job.tailorName).filter((name): name is string => !!name))).sort()
+  const sentRows = useMemo(() => fullOrders ? tailorJobsSentInRange(fullOrders, payoutTailor, rangeStart, rangeEnd) : [], [fullOrders, payoutTailor, rangeStart, rangeEnd])
+  const otherTailorNames = useMemo(() => Array.from(new Set((fullOrders || []).flatMap(order => (order.garments || []).flatMap(job => [job.tailorName, ...(job.tailoringHistory || []).map(event => event.tailorName)]))
+    .filter((name): name is string => !!name && !TAILOR_MASTERS.includes(canonicalTailorName(name) as typeof TAILOR_MASTERS[number])))).sort(), [fullOrders])
+  const sentTotals = useMemo(() => {
+    const totals = { bills: new Set(sentRows.map(row => row.orderId)).size, jobs: sentRows.length, pieces: sentRows.reduce((sum, row) => sum + row.quantity, 0), cost: 0, paid: 0, toPay: 0, withTailor: 0, missingCost: 0 }
+    for (const row of sentRows) {
+      const line = lines?.get(`${row.orderId}:${row.jobId}`)
+      const payment = payments?.get(`${row.orderId}:${row.jobId}`)
+      const cost = line ? lineCost(line, payment) : null
+      if (cost === null) { totals.missingCost += row.quantity; continue }
+      totals.cost += cost
+      if (payment) totals.paid += cost
+      else if (payable(row.stage)) totals.toPay += cost
+      else totals.withTailor += cost
+    }
+    return totals
+  }, [sentRows, lines, payments])
+  const tailors = [...TAILOR_MASTERS]
   const today = indiaDate()
   const filtered = jobs.filter(entry => (stage === 'All' || stage === 'Active' && !['Delivered', 'Cancelled'].includes(entry.stage) || entry.stage === stage)
-    && (!tailor || (tailor === '__unassigned' ? !entry.job.tailorName : entry.job.tailorName === tailor))
+    && (!tailor || (tailor === '__unassigned' ? !entry.job.tailorName : canonicalTailorName(entry.job.tailorName) === tailor))
     && (!payFilter || isAdminFloor && payments && (() => {
       const key = `${entry.order.id}:${entry.job.id}`
       if (payFilter === 'paid') return payments.has(key)
@@ -394,11 +411,6 @@ export default function TailoringQueue({ orders, onOpen, storeId = 'fc', floor }
     })())
     && (!overdue || entry.stage !== 'Delivered' && !!entry.job.dueDate && entry.job.dueDate < today)
     && [entry.order.customerName, entry.order.phone, entry.order.customerPhone, entry.order.orderNumber, entry.job.type].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase())))
-  const weeklyTotals = [
-    { label: 'Sent this week', value: tally.reduce((sum, row) => sum + row.sent, 0), tone: 'text-lime-300' },
-    { label: 'Received this week', value: tally.reduce((sum, row) => sum + row.received, 0), tone: 'text-sky-300' },
-    { label: 'With tailors now', value: tally.reduce((sum, row) => sum + row.outstanding, 0), tone: 'text-amber-300' },
-  ]
   return <section aria-label="Tailoring queue" className={isFloor ? 'space-y-5 rounded-2xl bg-[#0a0a0a] p-3 text-white sm:p-5' : 'space-y-3'}>
     {floor && <>
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -422,20 +434,89 @@ export default function TailoringQueue({ orders, onOpen, storeId = 'fc', floor }
     {isAdminFloor && financeError && <p role="alert" className="rounded-xl bg-amber-950 p-3 text-sm text-amber-100">{financeError}</p>}
     {(isFloor ? view === 'scan' : showScanner) && <TailorSlipScanner orders={fullOrders || orders} isAdmin={isAdminFloor} lines={lines} payments={payments} onPay={pay}
       onReceived={saved => setFullOrders(previous => (previous || orders).map(entry => entry.id === saved.id ? saved : entry))} />}
-    {isFloor && view === 'weekly' && <section aria-label="Weekly tally" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h3 className="text-lg font-black">Weekly handovers</h3>
-          {week && <p className="text-sm text-gray-400">Through {weekEnd} · India time. Includes repeat trips for rework.</p>}</div>
-        <label className="flex items-center gap-2 text-sm text-gray-300">Week starts <input type="date" className={input} value={week} onChange={event => setWeek(event.target.value)} /></label>
+    {isFloor && view === 'weekly' && <section aria-label="Tailor payout by dates" className="space-y-3">
+      <div>
+        <h3 className="text-lg font-black">Tailor payout by dates</h3>
+        <p className="text-sm text-gray-400">Only jobs <b className="text-gray-200">sent to the selected tailor</b> between the start and end dates (both included, India time). AZI, AZIM and Azeem Bhai all count as <b className="text-gray-200">Azeem</b>. A job sent again for rework is listed once with every sent date.</p>
       </div>
-      {!error && week && fullOrders && <>
-        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {weeklyTotals.map(({ label, value, tone }) => <div key={label} className={`${floorPanel} p-3 sm:p-4`}><dt className="text-xs font-bold uppercase text-gray-400">{label}</dt><dd className={`mt-1 text-2xl font-black ${tone}`}>{value} <span className="text-xs font-normal text-gray-400">pieces</span></dd></div>)}
+      <div className={`${floorPanel} grid gap-3 p-3 sm:grid-cols-3 sm:p-4`}>
+        <label className="text-xs text-gray-400">Tailor
+          <select aria-label="Payout tailor" className="mt-1 min-h-11 w-full rounded-lg bg-gray-950 p-2 text-white" value={payoutTailor} onChange={event => setPayoutTailor(event.target.value)}>
+            {TAILOR_MASTERS.map(name => <option key={name} value={name}>{name}</option>)}
+            <option value="">All three masters</option>
+            {!!otherTailorNames.length && <option value="__other">Other names — review ({otherTailorNames.join(', ')})</option>}
+          </select>
+        </label>
+        <label className="text-xs text-gray-400">Start date
+          <input type="date" aria-label="Payout start date" className={`${input} mt-1 w-full`} value={rangeStart} max={rangeEnd || undefined} onChange={event => setRangeStart(event.target.value)} />
+        </label>
+        <label className="text-xs text-gray-400">End date
+          <input type="date" aria-label="Payout end date" className={`${input} mt-1 w-full`} value={rangeEnd} min={rangeStart || undefined} onChange={event => setRangeEnd(event.target.value)} />
+        </label>
+        <div className="flex flex-wrap gap-2 sm:col-span-3">
+          {([['This week', 0], ['Last week', 1]] as const).map(([label, weeksAgo]) => <button key={label} type="button" className={smallButton} onClick={() => {
+            const monday = new Date(`${indiaDate()}T00:00:00Z`)
+            monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7 - weeksAgo * 7)
+            setRangeStart(monday.toISOString().slice(0, 10))
+            setRangeEnd(weeksAgo ? new Date(monday.getTime() + 6 * 86400000).toISOString().slice(0, 10) : indiaDate())
+          }}>{label}</button>)}
+          <button type="button" className={smallButton} onClick={() => { setRangeStart(`${indiaDate().slice(0, 8)}01`); setRangeEnd(indiaDate()) }}>This month</button>
+          <span className="flex items-center text-xs text-gray-400">Example: Azeem · 12 Dec 2026 to 24 Dec 2026</span>
+        </div>
+      </div>
+      {rangeStart && rangeEnd && rangeStart > rangeEnd && <p role="alert" className="rounded-xl bg-red-950 p-3 text-sm text-red-200">Start date is after end date. Pick the earlier date as start.</p>}
+      {!error && fullOrders && rangeStart <= rangeEnd && <>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          {[
+            ['Bills', String(sentTotals.bills), 'text-lime-300'],
+            ['Jobs sent', String(sentTotals.jobs), 'text-lime-300'],
+            ['Pieces', String(sentTotals.pieces), 'text-sky-300'],
+            ...(isAdminFloor ? [
+              ['Tailor cost total', money(sentTotals.cost), 'text-white'],
+              ['Already paid', money(sentTotals.paid), 'text-lime-300'],
+              ['To pay now', money(sentTotals.toPay), 'text-amber-300'],
+            ] as [string, string, string][] : []),
+          ].map(([label, value, tone]) => <div key={label} className={`${floorPanel} p-3 sm:p-4`}><dt className="text-xs font-bold uppercase text-gray-400">{label}</dt><dd className={`mt-1 text-2xl font-black ${tone}`}>{value}</dd></div>)}
         </dl>
-        {tally.length ? <div className={`${floorPanel} overflow-x-auto`}><table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-gray-400"><tr>{['Tailor', 'Sent', 'Received back', 'Outstanding now'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-          <tbody>{tally.map(row => <tr key={row.tailor} className="border-t border-gray-800"><th scope="row" className="p-3">{row.tailor}</th><td className="p-3">{row.sent}</td><td className="p-3">{row.received}</td><td className="p-3 text-amber-300">{row.outstanding}</td></tr>)}</tbody>
-        </table></div> : <p className={`${floorPanel} p-4 text-sm text-gray-400`}>No recorded handovers for this week and no outstanding jobs.</p>}
+        {isAdminFloor && <p className="text-xs text-gray-400">To pay now counts only jobs received back from the tailor and not yet marked paid. Still with tailor / not payable yet: {money(sentTotals.withTailor)}{sentTotals.missingCost ? ` · ${sentTotals.missingCost} piece(s) have no tailor cost set and are not in the money totals` : ''}.</p>}
+        {!!sentRows.length && <div className="flex flex-wrap gap-2">
+          <button type="button" className={smallButton} onClick={() => {
+            const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`
+            const rows = [['Tailor', 'Recorded as', 'Sent date(s)', 'Bill', 'Customer', 'Garment', 'Qty', 'Stage', 'Received back', ...(isAdminFloor ? ['Tailor cost', 'Payment'] : [])],
+              ...sentRows.map(row => {
+                const line = lines?.get(`${row.orderId}:${row.jobId}`)
+                const payment = payments?.get(`${row.orderId}:${row.jobId}`)
+                const cost = line ? lineCost(line, payment) : null
+                return [row.tailor, row.recordedNames.join(' / '), row.sentDates.join(' / '), row.orderNumber, row.customerName, row.garment, row.quantity, row.stage, row.receivedDate || '',
+                  ...(isAdminFloor ? [cost === null ? 'Cost not set' : cost, payment ? `Paid ${indiaDate(new Date(payment.paid_at))}` : payable(row.stage) ? 'To pay' : 'Not payable yet'] : [])]
+              })]
+            const blob = new Blob([rows.map(row => row.map(cell).join(',')).join('\n')], { type: 'text/csv' })
+            const link = document.createElement('a')
+            link.href = URL.createObjectURL(blob)
+            link.download = `tailor-payout-${(payoutTailor || 'all-masters').replace(/\s+/g, '-').toLowerCase()}-${rangeStart}-to-${rangeEnd}.csv`
+            link.click()
+            URL.revokeObjectURL(link.href)
+          }}>Download CSV</button>
+          <button type="button" className={smallButton} onClick={() => window.print()}>Print payout statement</button>
+        </div>}
+        {sentRows.length ? <div className={`${floorPanel} overflow-x-auto`}><table className="w-full min-w-[720px] text-left text-sm">
+          <thead className="text-xs uppercase text-gray-400"><tr>{['Sent', 'Bill · Customer', 'Garment', 'Stage', ...(isAdminFloor ? ['Tailor cost', 'Payment'] : [])].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
+          <tbody>{sentRows.map(row => {
+            const line = lines?.get(`${row.orderId}:${row.jobId}`)
+            const payment = payments?.get(`${row.orderId}:${row.jobId}`)
+            const cost = line ? lineCost(line, payment) : null
+            return <tr key={`${row.orderId}:${row.jobId}`} className="border-t border-gray-800">
+              <td className="p-3">{row.sentDates.join(', ')}{row.trips > row.sentDates.length ? <span className="block text-xs text-gray-400">{row.trips} trips</span> : null}
+                {row.recordedNames.some(name => name !== row.tailor) && <span className="block text-xs text-gray-400">recorded as {row.recordedNames.join(' / ')}</span>}</td>
+              <td className="p-3"><button type="button" className="min-h-11 text-left font-bold text-lime-200 underline" onClick={() => { const order = fullOrders.find(entry => entry.id === row.orderId); if (order) onOpen(order) }}>{row.orderNumber}</button>
+                <span className="block text-gray-300">{row.customerName}</span></td>
+              <td className="p-3">{row.garment} × {row.quantity}{row.dueDate && <span className="block text-xs text-gray-400">Due {row.dueDate}</span>}</td>
+              <td className="p-3">{row.stage}{row.receivedDate && <span className="block text-xs text-gray-400">Received {row.receivedDate}</span>}</td>
+              {isAdminFloor && <td className="p-3">{cost === null ? <span className="text-amber-300">Cost not set</span> : money(cost)}</td>}
+              {isAdminFloor && <td className="p-3">{payment ? <span className="text-lime-300">✓ Paid {indiaDate(new Date(payment.paid_at))}</span> : payable(row.stage) ? <span className="text-amber-300">To pay</span> : <span className="text-gray-400">Not payable yet</span>}</td>}
+            </tr>
+          })}</tbody>
+        </table></div> : <p className={`${floorPanel} p-4 text-sm text-gray-400`}>No jobs were sent to {payoutTailor === '__other' ? 'other tailor names' : payoutTailor || 'the three masters'} between {rangeStart} and {rangeEnd}. Jobs without a recorded sent date cannot appear here — mark them “Sent to tailor” on the job card first.</p>}
       </>}
     </section>}
     {isAdminFloor && view === 'payments' && <section aria-label="Payments and margin" className={`${floorPanel} p-3 sm:p-4`}><TailorOrderFinance storeId={storeId} revision={`${revision}:${reload}:${paidCount}:${financeReload}`} /></section>}

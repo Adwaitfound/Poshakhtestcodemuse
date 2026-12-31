@@ -106,19 +106,102 @@ export function tailorHandoverTally(orders: CustomerOrder[], start: string, end:
     if (order.status === 'Cancelled' || order.appIntakeKind === 'quote' || !isTailoringOrder(order)) continue
     for (const job of order.garments ?? []) {
       const quantity = Math.max(1, Number(job.quantity) || 1)
-      const tailor = job.tailorName || 'Not assigned'
+      const tailor = canonicalTailorName(job.tailorName) || 'Not assigned'
       if (tailoringStage(job, order) === 'Sent to tailor') rowFor(tailor).outstanding += quantity
       for (const event of job.tailoringHistory ?? []) {
         const date = new Date(event.at || event.performedAt || '')
         if (!Number.isFinite(date.getTime())) continue
         const day = indiaDate(date)
         if (day < start || day > end) continue
-        if (event.action === 'send' || event.stage === 'Sent to tailor') rowFor(event.tailorName || tailor).sent += quantity
-        else if (event.action === 'receive' || event.stage === 'Received from tailor') rowFor(event.tailorName || tailor).received += quantity
+        if (event.action === 'send' || event.stage === 'Sent to tailor') rowFor(canonicalTailorName(event.tailorName) || tailor).sent += quantity
+        else if (event.action === 'receive' || event.stage === 'Received from tailor') rowFor(canonicalTailorName(event.tailorName) || tailor).received += quantity
       }
     }
   }
   return Array.from(rows.values()).sort((a, b) => a.tailor.localeCompare(b.tailor))
+}
+
+/** The three tailoring masters. Historical spellings stay in the data;
+ * this mapping layer only groups them for counting and payout. */
+export const TAILOR_MASTERS = ['Azeem', 'Yonis', 'Allauddin'] as const
+
+export function canonicalTailorName(name?: string | null): string {
+  const key = String(name || '').toLowerCase().replace(/[^a-z]/g, ' ')
+    .split(/\s+/).filter(word => word && !['bhai', 'master', 'ji', 'ustad'].includes(word)).join('')
+  if (!key) return ''
+  if (['azi', 'azim', 'azeem', 'azem', 'azeembhai'].includes(key) || key.startsWith('azeem') || key.startsWith('azim')) return 'Azeem'
+  if (['yonis', 'yunus', 'younis', 'yoonis', 'yonus', 'yunis'].includes(key)) return 'Yonis'
+  if (['allauddin', 'alauddin', 'alladdin', 'aladdin', 'allaudin', 'alaudin'].includes(key)) return 'Allauddin'
+  return String(name || '').trim()
+}
+
+export interface TailorSentJob {
+  orderId: string
+  orderNumber: string
+  customerName: string
+  jobId: string
+  garment: string
+  quantity: number
+  tailor: string
+  recordedNames: string[]
+  sentDates: string[]
+  trips: number
+  receivedDate: string
+  stage: string
+  dueDate: string
+}
+
+/**
+ * Jobs sent to a tailor inside an inclusive India-date range.
+ * Date basis is the recorded "sent to tailor" handover (tailoringHistory
+ * send events, falling back to sentToTailor.sentAt), not the bill date.
+ * A job sent again for rework inside the range is listed once, with every
+ * sent date and the trip count. Pass tailor='' for all tailors.
+ */
+export function tailorJobsSentInRange(orders: CustomerOrder[], tailor: string, start: string, end: string): TailorSentJob[] {
+  if (!start || !end || start > end) return []
+  const rows: TailorSentJob[] = []
+  for (const order of orders) {
+    if (order.status === 'Cancelled' || order.appIntakeKind === 'quote' || !isTailoringOrder(order)) continue
+    for (const job of order.garments ?? []) {
+      const sends: { day: string; tailor: string }[] = []
+      let receivedDate = ''
+      for (const event of job.tailoringHistory ?? []) {
+        const at = new Date(event.at || event.performedAt || '')
+        if (!Number.isFinite(at.getTime())) continue
+        const day = indiaDate(at)
+        if (event.action === 'send' || event.stage === 'Sent to tailor') {
+          sends.push({ day, tailor: event.tailorName || job.tailorName || 'Not assigned' })
+        } else if (event.action === 'receive' || event.stage === 'Received from tailor') {
+          if (day > receivedDate) receivedDate = day
+        }
+      }
+      if (!sends.length && job.sentToTailor?.sentAt) {
+        const at = new Date(job.sentToTailor.sentAt)
+        if (Number.isFinite(at.getTime())) sends.push({ day: indiaDate(at), tailor: job.tailorName || 'Not assigned' })
+      }
+      const wanted = tailor === '__other' ? null : canonicalTailorName(tailor)
+      const inRange = sends.filter(send => send.day >= start && send.day <= end && (!tailor || (wanted === null ? !TAILOR_MASTERS.includes(canonicalTailorName(send.tailor) as typeof TAILOR_MASTERS[number]) : canonicalTailorName(send.tailor) === wanted)))
+      if (!inRange.length) continue
+      const sentDates = Array.from(new Set(inRange.map(send => send.day))).sort()
+      rows.push({
+        orderId: order.id,
+        orderNumber: order.orderNumber || '',
+        customerName: order.customerName || '',
+        jobId: job.id,
+        garment: job.type || 'Garment',
+        quantity: Math.max(1, Number(job.quantity) || 1),
+        tailor: canonicalTailorName(inRange[inRange.length - 1].tailor) || inRange[inRange.length - 1].tailor,
+        recordedNames: Array.from(new Set(inRange.map(send => send.tailor))),
+        sentDates,
+        trips: inRange.length,
+        receivedDate,
+        stage: tailoringStage(job, order),
+        dueDate: job.dueDate || '',
+      })
+    }
+  }
+  return rows.sort((a, b) => a.sentDates[0].localeCompare(b.sentDates[0]) || a.orderNumber.localeCompare(b.orderNumber) || a.garment.localeCompare(b.garment))
 }
 
 export function customerPending(order: Pick<CustomerOrder, 'status' | 'totalBill' | 'totalAmount' | 'advancePaid' | 'paidAmount'>) {
