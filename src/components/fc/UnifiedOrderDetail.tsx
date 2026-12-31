@@ -20,6 +20,7 @@ import { orderStitchingStatus, type TailorDispatch, type JobQualityChecks } from
 import { createReadPollingPolicy } from '@/lib/read-polling'
 import { withCurrentCustomerName } from '@/lib/offline-customer-names'
 import { emptySplitPayment, PAYMENT_MODES, splitPaymentParts } from '@/lib/split-payment'
+import { jobPaymentSummary, planJobCollection } from '@/lib/job-payment-allocation'
 import CustomerAppSource from './CustomerAppSource'
 import { billMoney, quoteEstimateLedger } from '@/lib/order-currency'
 import CustomerAppQuotePanel from './CustomerAppQuotePanel'
@@ -67,6 +68,7 @@ export default function UnifiedOrderDetail({ order: initial, onClose, onSaved, c
   const [payment, setPayment] = useState('')
   const [paymentMode, setPaymentMode] = useState(PAYMENT_MODES.some(mode => mode === order.paymentMode) ? order.paymentMode! : 'Cash')
   const [splitPayment, setSplitPayment] = useState(emptySplitPayment)
+  const [jobCollect, setJobCollect] = useState<{ jobId: string; amount: string; mode: string; split: ReturnType<typeof emptySplitPayment>; markDelivered: boolean; customerTook: boolean } | null>(null)
   const [correctionIndex, setCorrectionIndex] = useState<number | null>(null)
   const [correctionReason, setCorrectionReason] = useState('')
   const [mistakeConfirmed, setMistakeConfirmed] = useState(false)
@@ -150,7 +152,7 @@ export default function UnifiedOrderDetail({ order: initial, onClose, onSaved, c
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Order was not updated')
       setOrder(retainCustomerName(result.order)); setJobDrafts(result.order.garments || []); setRemoteOrder(null); retry.current = null
-      if (!payload.jobUpdates) { setPayment(''); setSplitPayment(emptySplitPayment()); setCancel(false); setCorrectionIndex(null); setCorrectionReason(''); setMistakeConfirmed(false) }
+      if (!payload.jobUpdates) { setPayment(''); setSplitPayment(emptySplitPayment()); setJobCollect(null); setCancel(false); setCorrectionIndex(null); setCorrectionReason(''); setMistakeConfirmed(false) }
       // The PATCH response already holds the saved order; refresh the list without blocking the modal.
       void onSaved().catch(failure => setError(`Order saved; list refresh failed: ${failure instanceof Error ? failure.message : 'refresh the page'}`))
       return true
@@ -302,6 +304,52 @@ export default function UnifiedOrderDetail({ order: initial, onClose, onSaved, c
       })}</section>
       <div id="order-detail-step-2" hidden={step !== 2} aria-label="Saved payment step" className="order-detail-panel space-y-3">
       <section className="space-y-3 rounded-xl border border-lime-800 p-3"><h3 className="font-bold">Payment · independent from production</h3>{!hideMoney && <p>Total {money(total)} · Paid {money(paid)} · Balance {money(Math.max(0, total - paid))}</p>}
+        {!hideMoney && !cancelled && !appOrder && jobDrafts.length > 1 && (() => {
+          const summary = jobPaymentSummary(order)
+          return <div className="space-y-2 rounded-xl border border-violet-700 p-3">
+            <h4 className="font-bold">Charge per tailoring job · partial delivery</h4>
+            <p className="text-xs text-emerald-200">Customer taking only one job? Collect only that job. Advance already on the bill ({money(summary.unallocatedAdvance)} unallocated) is applied to that job first; the other jobs stay payable separately when taken.</p>
+            {summary.overAllocated > 0 && <p role="alert" className="text-xs text-red-200">Allocations exceed recorded paid by {money(summary.overAllocated)}; reconcile before collecting.</p>}
+            {summary.buckets.map(bucket => {
+              const garment = jobDrafts.find(job => job.id === bucket.jobId)
+              const delivered = garment ? (fulfillment.find(line => line.lineId === garment.id)?.status === 'Delivered' || garment.status === 'Delivered') : false
+              const open = jobCollect?.jobId === bucket.jobId
+              let plan: ReturnType<typeof planJobCollection> | null = null
+              try { plan = garment ? planJobCollection(order, bucket.jobId, open && jobCollect.amount !== '' ? Number(jobCollect.amount) : undefined) : null } catch { plan = null }
+              return <div key={bucket.jobId} className="space-y-2 rounded-lg border border-emerald-800 p-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p><strong>{bucket.label}</strong>{delivered ? ' · Delivered' : ''}<span className="block text-xs text-emerald-200">Charge {money(bucket.charge)}{bucket.discountShare > 0 ? ` (after ${money(bucket.discountShare)} discount share)` : ''} · Paid for this job {money(bucket.allocatedPaid)} · Balance {money(bucket.balance)} · {bucket.status}</span></p>
+                  {garment && bucket.balance > 0 && <button type="button" className={button} disabled={busy} onClick={() => {
+                    const suggested = planJobCollection(order, bucket.jobId)
+                    setJobCollect(open ? null : { jobId: bucket.jobId, amount: String(suggested.collectNow), mode: 'UPI', split: emptySplitPayment(), markDelivered: false, customerTook: false })
+                  }}>{open ? 'Close' : `Collect for this ${bucket.label} only`}</button>}
+                  {garment && bucket.balance <= 0 && <span className="text-xs font-bold text-lime-200">Paid in full for this job</span>}
+                </div>
+                {open && garment && <fieldset disabled={busy} className="space-y-2">
+                  {plan ? <p className="text-xs text-emerald-200">Advance applied to this job: {money(plan.applyAdvance)} · Collect now: {money(plan.collectNow)} · This job balance after: {money(plan.balanceAfter)} · Other jobs still payable later: {money(plan.otherBalance)}</p>
+                    : <p role="alert" className="text-xs text-red-200">Collect amount is more than this job&apos;s remaining balance. Charge only this job; the rest is collected when the other jobs are taken.</p>}
+                  <label className="block text-xs">Collect now for this job only<input aria-label={`Collect for ${bucket.label}`} type="number" step="0.01" min="0" className={input} value={jobCollect.amount} onChange={event => setJobCollect({ ...jobCollect, amount: event.target.value })} /></label>
+                  <select aria-label="Job payment mode" className={input} value={jobCollect.mode} onChange={event => setJobCollect({ ...jobCollect, mode: event.target.value })}>{[...PAYMENT_MODES, 'Mixed'].map(mode => <option key={mode} value={mode}>{mode === 'Mixed' ? 'Split payment' : mode}</option>)}</select>
+                  {jobCollect.mode === 'Mixed' && <div className="grid grid-cols-2 gap-3">{PAYMENT_MODES.map(mode => <label key={mode} className="text-xs">{mode}<input aria-label={`Job split ${mode}`} type="number" min="0" step="0.01" className={input} value={jobCollect.split[mode]} onChange={event => setJobCollect({ ...jobCollect, split: { ...jobCollect.split, [mode]: event.target.value } })} /></label>)}</div>}
+                  {!delivered && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={jobCollect.markDelivered} onChange={event => setJobCollect({ ...jobCollect, markDelivered: event.target.checked, customerTook: event.target.checked ? jobCollect.customerTook : false })} />Mark this job delivered (only this garment)</label>}
+                  {jobCollect.markDelivered && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={jobCollect.customerTook} onChange={event => setJobCollect({ ...jobCollect, customerTook: event.target.checked })} />Customer has taken this garment</label>}
+                  <button type="button" className={`${button} bg-emerald-800`} disabled={!plan} onClick={() => {
+                    if (!plan) return
+                    if (jobCollect.markDelivered && plan.balanceAfter > 0) { setError('This job must be paid in full before delivery; collect the full balance for this job or untick delivered'); return }
+                    if (jobCollect.markDelivered && !jobCollect.customerTook) { setError('Confirm the customer has taken this garment'); return }
+                    try {
+                      const paymentParts = jobCollect.mode === 'Mixed' ? splitPaymentParts(jobCollect.split, plan.collectNow) : undefined
+                      void update({ action: 'job_payment', jobId: bucket.jobId, collectAmount: plan.collectNow, paymentMode: jobCollect.mode, ...(paymentParts ? { paymentParts } : {}), markDelivered: jobCollect.markDelivered, customerTook: jobCollect.customerTook })
+                    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Invalid split payment') }
+                  }}>Record payment for this job only</button>
+                </fieldset>}
+              </div>
+            })}
+            {!!order.jobPaymentAllocations?.length && <details className="text-xs text-emerald-200"><summary className="min-h-11 cursor-pointer py-2 font-bold">Allocation history</summary>
+              {order.jobPaymentAllocations.map(entry => <p key={entry.id}>{summary.buckets.find(bucket => bucket.jobId === entry.jobId)?.label || entry.jobId} · {money(entry.amount)} · {entry.source === 'advance' ? 'advance applied' : entry.source === 'collection' ? `collected${entry.paymentMode ? ` (${entry.paymentMode})` : ''}` : 'correction reversal'}{entry.by ? ` · ${entry.by}` : ''}{entry.at ? ` · ${new Date(entry.at).toLocaleString('en-IN')}` : ''}</p>)}
+            </details>}
+          </div>
+        })()}
         {!hideMoney && (order.paymentReceipts || []).map((receipt, index) => {
           if (receipt.amount <= 0) return null
           const correction = order.paymentReceipts?.find(entry => entry.correctionOf === index)

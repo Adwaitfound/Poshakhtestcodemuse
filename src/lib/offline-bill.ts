@@ -96,6 +96,8 @@ export interface OfflineBill {
   balanceAmount?: number
   paymentMode?: string
   paymentReceipts?: { amount: number; receivedAt: string | null; paymentMode?: string | null; correctionOf?: number; reason?: string; correctedBy?: string }[]
+  /** Rupees assigned to a specific tailoring job (partial delivery); see job-payment-allocation. */
+  jobPaymentAllocations?: { id: string; jobId: string; amount: number; source: 'advance' | 'collection' | 'correction-reversal'; paymentMode?: string; at?: string; by?: string; note?: string }[]
   status?: string
   refundedAmount?: number
   notes?: string
@@ -146,6 +148,7 @@ export function combineBills(bills: OfflineBill[]): OfflineBill {
     balanceDue: Math.max(0, sum([total, -paid])), balanceAmount: Math.max(0, sum([total, -paid])),
     paymentMode: modes.join(', ') || undefined,
     paymentReceipts: ordered.flatMap(bill => bill.paymentReceipts || []),
+    jobPaymentAllocations: ordered.flatMap(bill => bill.jobPaymentAllocations || []),
     discountTotal, subtotal: discountTotal > 0 ? sum([total, discountTotal]) : undefined, discount: undefined,
     notes: ordered.map(bill => bill.notes?.trim()).filter(Boolean).join('\n\n') || undefined,
     status: parts.every(part => part.pending === 0) ? 'Paid' : first.status,

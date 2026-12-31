@@ -117,7 +117,7 @@ import { billItemLabel, type OfflineBill } from './offline-bill';
 
 // Native-text bill PDF for combined packets: rasterising the receipt through
 // html-to-image drops text on iOS Safari (same failure as drawing copies).
-export async function createNativeBillPdf(order: OfflineBill, money: (value: number) => string, options: { hidePayment?: boolean; totalLabel?: string } = {}): Promise<File> {
+export async function createNativeBillPdf(order: OfflineBill, money: (value: number) => string, options: { hidePayment?: boolean; totalLabel?: string; noteLines?: string[] } = {}): Promise<File> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Poshakh bill ${order.orderNumber}`);
@@ -184,6 +184,8 @@ export async function createNativeBillPdf(order: OfflineBill, money: (value: num
   } else {
     text('Payment is recorded on the combined bill for this order.', margin, 11, font, muted); y += 30;
   }
+  for (const note of options.noteLines || []) { ensure(20); wrap(note, font, 11, contentW).forEach(row => { text(row, margin, 11, font, muted); y += 16; }); }
+  if (options.noteLines?.length) y += 8;
   centered('Thank you for choosing Poshakh.', 14); y += 24;
   centered('Phone: 8484820051  |  contact@poshakhfabrics.com  |  www.poshakhfabrics.com', 10, font); y += 18;
   centered('Poshakh - A Legacy of Fabric', 9, bold);

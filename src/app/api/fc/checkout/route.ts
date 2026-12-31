@@ -87,7 +87,7 @@ async function submit(request: NextRequest, fulfillment: boolean) {
   if ('address' in body && (typeof body.address !== 'string' || body.address.length > 1000)) return NextResponse.json({ error: 'Address must be a string of at most 1000 characters' }, { status: 400 })
   if (fulfillment && 'address' in body && body.action !== 'edit') return NextResponse.json({ error: 'Use administrator correction to change the customer address' }, { status: 403 })
   if (fulfillment && 'orderDate' in body && body.action !== 'edit') return NextResponse.json({ error: 'Use administrator correction to change the order date' }, { status: 403 })
-  if (fulfillment ? !['string', 'number'].includes(typeof body.expectedRevision) || !['fulfillment', 'payment', 'correct_payment', 'cancel', 'send_to_tailor', 'edit'].includes(body.action || 'fulfillment')
+  if (fulfillment ? !['string', 'number'].includes(typeof body.expectedRevision) || !['fulfillment', 'payment', 'job_payment', 'correct_payment', 'cancel', 'send_to_tailor', 'edit'].includes(body.action || 'fulfillment')
     : !['fc', 'br'].includes(body.storeId) || !Array.isArray(body.items) || !Array.isArray(body.customerJobs)
       || typeof body.advancePaid !== 'number' || !Number.isFinite(body.advancePaid)) {
     return NextResponse.json({ error: 'Invalid checkout fields' }, { status: 400 })
@@ -114,7 +114,7 @@ async function submit(request: NextRequest, fulfillment: boolean) {
     } else if (!canUseTeamStore(session, body.storeId)) {
       return NextResponse.json({ error: `This account can only bill at ${teamStoreLabel(session.storeId)}` }, { status: 403 })
     }
-    if (fulfillment && ['edit', 'payment', 'correct_payment', 'cancel', 'send_to_tailor'].includes(body.action)) {
+    if (fulfillment && ['edit', 'payment', 'job_payment', 'correct_payment', 'cancel', 'send_to_tailor'].includes(body.action)) {
       const { data: saved, error } = await admin.from('offline_orders').select('source:data->>source,kind:data->>appIntakeKind').eq('id', body.orderId).maybeSingle()
       if (error) return NextResponse.json({ error: 'Could not verify order source' }, { status: 503 })
       if (saved?.source === 'customer-app' && (body.action !== 'send_to_tailor' || saved.kind === 'quote')) {
@@ -143,6 +143,16 @@ async function submit(request: NextRequest, fulfillment: boolean) {
   if (!fulfillment && (body.paymentMode === 'Mixed' || 'paymentParts' in body)) {
     const readiness = await admin.rpc('checkout_split_payment_ready')
     if (readiness.error || readiness.data !== true) return NextResponse.json({ error: 'Split payment setup is not ready. No bill was created.' }, { status: 503 })
+  }
+  if (fulfillment && body.action === 'job_payment') {
+    if (!uuid.test(body.jobId || '') || typeof body.collectAmount !== 'number' || !Number.isFinite(body.collectAmount)
+      || body.collectAmount < 0 || !['Cash', 'UPI', 'Card', 'Bank Transfer', 'Mixed'].includes(body.paymentMode)
+      || (body.markDelivered !== undefined && typeof body.markDelivered !== 'boolean')
+      || (body.customerTook !== undefined && typeof body.customerTook !== 'boolean')) {
+      return NextResponse.json({ error: 'Select one tailoring job, a collect amount and a payment method' }, { status: 400 })
+    }
+    const readiness = await admin.rpc('job_payment_ready')
+    if (readiness.error || readiness.data !== true) return NextResponse.json({ error: 'Per-job payment setup is pending. No order was changed.' }, { status: 503 })
   }
   if (fulfillment && ('paymentNow' in body || 'paymentParts' in body)) {
     const readiness = await admin.rpc('saved_order_split_payment_ready')

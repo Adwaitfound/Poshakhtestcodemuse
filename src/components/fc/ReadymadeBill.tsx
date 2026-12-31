@@ -8,6 +8,7 @@ import { DrawingDialog, type DrawingCopy } from './MeasurementDrawing'
 import { createDrawingCopyPdf, orderTakenBy, tailoringFabricLabel, type DrawingReference } from '@/lib/drawing-copy-print'
 import { tailorSlipCode } from '@/lib/tailor-slip'
 import { billMoney, ukRate } from '@/lib/order-currency'
+import { jobPaymentSummary } from '@/lib/job-payment-allocation'
 
 export default function ReadymadeBill({ order: savedBill, onClose }: { order: OfflineBill; onClose: () => void }) {
   const [linkedBills, setLinkedBills] = useState<OfflineBill[]>([])
@@ -223,6 +224,14 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
 
   const buildJobPacket = async (garment: NonNullable<OfflineBill['garments']>[number], index: number, copy: DrawingCopy): Promise<File> => {
     const garmentCharge = Number(garment.serviceCharge || 0) + Number(garment.addonCharges || 0)
+    // Partial delivery: this receipt is only for this job, with the advance
+    // applied and money collected for this job, not the whole combined bill.
+    const allocation = jobPaymentSummary(order.jobPaymentAllocations?.length ? order : savedBill)
+    const bucket = garment.id ? allocation.buckets.find(entry => entry.jobId === garment.id) : undefined
+    const jobTotal = bucket ? bucket.charge : garmentCharge
+    const jobPaid = bucket ? bucket.allocatedPaid : 0
+    const otherBalance = allocation.buckets.filter(entry => entry.jobId !== garment.id)
+      .reduce((sum, entry) => sum + entry.balance, 0)
     const jobBill: OfflineBill = {
       ...order,
       billKind: 'tailoring',
@@ -231,10 +240,18 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         { itemName: `${garment.type || 'Garment'} tailoring${Number(garment.quantity) > 1 ? ` x ${garment.quantity}` : ''}`, price: Number(garment.serviceCharge || 0), qty: 1, lineType: 'service' },
         ...(Number(garment.addonCharges) > 0 ? [{ itemName: garment.addons?.length ? garment.addons.join(', ') : `${garment.type || 'Garment'} add-ons`, price: Number(garment.addonCharges), qty: 1, lineType: 'service' as const }] : []),
       ],
-      totalBill: garmentCharge, totalAmount: garmentCharge, advancePaid: 0, paidAmount: 0,
+      discountTotal: bucket?.discountShare || 0,
+      totalBill: jobTotal, totalAmount: jobTotal, advancePaid: jobPaid, paidAmount: jobPaid,
+      balanceDue: Math.max(0, jobTotal - jobPaid), balanceAmount: Math.max(0, jobTotal - jobPaid),
     }
     const parts: File[] = []
-    if (copy !== 'tailor') parts.push(await createNativeBillPdf(jobBill, money, { hidePayment: true, totalLabel: 'Total for this tailoring job' }))
+    if (copy !== 'tailor') parts.push(await createNativeBillPdf(jobBill, money, {
+      totalLabel: 'Total for this tailoring job only',
+      noteLines: [
+        'This bill is for this tailoring job only.',
+        ...(otherBalance > 0 ? [`Other jobs on bill ${order.orderNumber} (${money(otherBalance)}) are payable separately when taken.`] : []),
+      ],
+    }))
     parts.push(await createDrawingCopyPdf({
       copy, format: 'landscape',
       book: garment.measurementBook || { version: 1, layout: 'landscape', background: 'lined', strokes: [], images: [] },
