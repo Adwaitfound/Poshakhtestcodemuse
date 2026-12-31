@@ -3,9 +3,9 @@
 import { createPortal } from 'react-dom'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { billItemLabel, billWhatsAppMessage, combineBills, billWhatsAppRecipient, orderReceipt, type AddonPriceList, type OfflineBill } from '@/lib/offline-bill'
-import { createOfflineBillJpeg, createOfflineBillPdf, printOfflineBill, saveOfflineBillImage, saveOfflineBillJpeg, saveOfflineBillPdf } from '@/lib/offline-bill-output'
+import { createNativeBillPdf, createOfflineBillJpeg, createOfflineBillPdf, mergePdfFiles, printOfflineBill, saveOfflineBillImage, saveOfflineBillJpeg, saveOfflineBillPdf } from '@/lib/offline-bill-output'
 import { DrawingDialog, type DrawingCopy } from './MeasurementDrawing'
-import { orderTakenBy, tailoringFabricLabel } from '@/lib/drawing-copy-print'
+import { createDrawingCopyPdf, orderTakenBy, tailoringFabricLabel, type DrawingReference } from '@/lib/drawing-copy-print'
 import { tailorSlipCode } from '@/lib/tailor-slip'
 import { billMoney, ukRate } from '@/lib/order-currency'
 
@@ -69,7 +69,8 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const paper = useRef<HTMLElement | null>(null)
   const styles = useRef<HTMLStyleElement | null>(null)
   const outputLocked = useRef(false)
-  const [output, setOutput] = useState<'print' | 'image' | 'jpeg' | 'pdf' | 'share' | null>(null)
+  const [output, setOutput] = useState<'print' | 'image' | 'jpeg' | 'pdf' | 'share' | 'packet' | null>(null)
+  const [packetFile, setPacketFile] = useState<{ file: File; signature: string; kind: string } | null>(null)
   const [shareFile, setShareFile] = useState<{ file: File; signature: string; format: 'JPEG' | 'PDF' } | null>(null)
   const [shareFormat, setShareFormat] = useState<'JPEG' | 'PDF'>('JPEG')
   const [outputError, setOutputError] = useState('')
@@ -147,6 +148,78 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
     ...(drawing.sourceImageUrl && !drawing.materials?.length ? [{ src: drawing.sourceImageUrl, label: drawing.sourceItemName || 'purchased fabric', kind: 'fabric' as const }] : []),
     ...(fabricImage ? [{ src: fabricImage, label: drawing.fabricName || material?.itemName || 'fabric', kind: 'fabric' as const }] : []),
   ] : []
+
+  const referencesFor = (garment: NonNullable<OfflineBill['garments']>[number]): DrawingReference[] => {
+    const linkedMaterial = order.items.find(item => garment.materialLineId && item.id === garment.materialLineId)
+    const linkedFabricImage = garment.fabricPhotoUrl || linkedMaterial?.imageUrl
+    return [
+      ...(garment.samplePhotos || []).map((src, index) => ({ src, label: `customer sample ${index + 1}`, kind: 'sample' as const })),
+      ...(garment.designPhotos || []).map((src, index) => ({ src, label: `design reference ${index + 1}`, kind: 'design' as const })),
+      ...(garment.customerFabricPhotos || []).map((src, index) => ({ src, label: `customer fabric ${index + 1}`, kind: 'fabric' as const })),
+      ...(garment.measurementPhotos || []).map((src, index) => ({ src, label: `measurement sheet ${index + 1}`, kind: 'measurement' as const })),
+      ...(garment.materials || []).filter(reference => reference.sourceImageUrl).map(reference => ({ src: reference.sourceImageUrl!, label: reference.sourceItemName || 'purchased fabric', kind: 'fabric' as const })),
+      ...(garment.sourceImageUrl && !garment.materials?.length ? [{ src: garment.sourceImageUrl, label: garment.sourceItemName || 'purchased fabric', kind: 'fabric' as const }] : []),
+      ...(linkedFabricImage ? [{ src: linkedFabricImage, label: garment.fabricName || linkedMaterial?.itemName || 'fabric', kind: 'fabric' as const }] : []),
+    ]
+  }
+  const buildPacket = async (kind: 'customer' | 'poshakh' | 'all'): Promise<File> => {
+    const copies: DrawingCopy[] = kind === 'all' ? ['customer', 'poshakh', 'tailor'] : [kind]
+    const parts: File[] = [await createNativeBillPdf(order, money)]
+    for (const copy of copies) {
+      for (const garment of drawings) {
+        parts.push(await createDrawingCopyPdf({
+          copy, format: 'landscape',
+          book: garment.measurementBook || { version: 1, layout: 'landscape', background: 'lined', strokes: [], images: [] },
+          references: referencesFor(garment),
+          logoUrl: new URL('/drawing-copy-logo.png', window.location.origin).href,
+          details: {
+            type: garment.type || 'Garment', measurements: garment.measurements || {}, unit: garment.measurementUnit || 'in', confirmed: !!garment.measurementsConfirmed,
+            instructions: garment.instructions || '', customerName: order.customerName, orderNumber: order.orderNumber,
+            slipCode: copy === 'tailor' && order.id && garment.id ? tailorSlipCode(order.id, garment.id) : undefined,
+            orderDate: order.orderDate, takenBy: orderTakenBy(order), dueDate: garment.dueDate, quantity: garment.quantity,
+            fabric: tailoringFabricLabel(garment), addons: garment.addons,
+            ...(garment.serviceCharge !== undefined || garment.addonCharges !== undefined ? { garmentCharge: Number(garment.serviceCharge || 0) + Number(garment.addonCharges || 0) } : {}),
+            billTotal: Number(total), paid: Number(paid), ...(order.status === 'Cancelled' ? { balanceDue: 0 } : {}),
+          },
+        }))
+      }
+    }
+    const label = kind === 'all' ? 'All copies' : kind === 'customer' ? 'Customer packet' : 'Poshakh packet'
+    return mergePdfFiles(parts, `${label} - ${order.customerName || 'Customer'} - ${order.orderNumber}.pdf`.replace(/[\\/:*?"<>|]+/g, ' '))
+  }
+  const downloadPacket = async (kind: 'customer' | 'poshakh' | 'all') => {
+    if (outputLocked.current) return
+    outputLocked.current = true; setOutput('packet'); setOutputError(''); setOutputMessage('')
+    try {
+      const file = await buildPacket(kind)
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a'); link.href = url; link.download = file.name
+      document.body.appendChild(link); link.click(); link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setPacketFile({ file, signature, kind })
+      setOutputMessage(`${file.name} downloaded: bill first, then every tailoring copy in one PDF. Tap Share packet to send it, or open it in Files/Canon PRINT to print all pages.`)
+    } catch (error) {
+      setOutputError(error instanceof Error ? error.message : 'Could not prepare the combined packet.')
+    } finally { outputLocked.current = false; setOutput(null) }
+  }
+  const sharePacket = async (kind: 'customer' | 'poshakh' | 'all') => {
+    if (outputLocked.current) return
+    outputLocked.current = true; setOutput('packet'); setOutputError(''); setOutputMessage('')
+    try {
+      if (!packetFile || packetFile.signature !== signature || packetFile.kind !== kind) {
+        const file = await buildPacket(kind)
+        if (!navigator.share || !navigator.canShare?.({ files: [file] })) throw new Error('This browser cannot share PDF files. Download the packet and attach it manually.')
+        setPacketFile({ file, signature, kind })
+        setOutputMessage('Combined packet ready. Tap Share packet again to choose WhatsApp/Canon PRINT.')
+      } else {
+        await navigator.share({ files: [packetFile.file], title: packetFile.file.name })
+        setOutputMessage('Share sheet completed.')
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') setOutputMessage('Sharing cancelled.')
+      else setOutputError(error instanceof Error ? error.message : 'Could not share the combined packet.')
+    } finally { outputLocked.current = false; setOutput(null) }
+  }
   return createPortal(
     <div className="offline-bill-overlay" role="dialog" aria-modal="true" aria-label={`Bill ${order.orderNumber}`}>
       <style ref={styles}>{`
@@ -247,11 +320,18 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
           </label>)}
         </section>}
         {(drawings.length > 0 || order.billKind === 'tailoring') && <section className="offline-bill-drawings" aria-label="Drawing copies">
-          <p><strong>Drawing copies</strong> · Print separately from the bill</p>
+          <p><strong>Drawing copies</strong> · One garment, or one combined packet with the bill + every tailoring job</p>
           {drawings.length ? <>
             {drawings.length > 1 && <label>Garment <select aria-label="Drawing garment" value={drawingIndex} onChange={event => setDrawingIndex(Number(event.target.value))}>{drawings.map((garment, index) => <option key={garment.id || index} value={index}>{garment.type || 'Garment'} · {index + 1}</option>)}</select></label>}
             <div className="offline-bill-drawings-buttons">{(['customer', 'poshakh', 'tailor'] as const).map(copy => <button key={copy} type="button" disabled={output !== null} onClick={() => setDrawingCopy(copy)}>{copy === 'poshakh' ? 'Poshakh' : copy === 'tailor' ? 'Tailor' : 'Customer'} copy</button>)}</div>
-            <p style={{ margin: '8px 0 0' }}>Tailor copies omit price fields. Check handwriting and instructions for prices before sharing.</p>
+            <div className="offline-bill-drawings-buttons" style={{ marginTop: 10 }}>
+              <button type="button" disabled={output !== null} onClick={() => void downloadPacket('customer')}>{output === 'packet' ? 'Preparing packet…' : 'Download Customer packet PDF'}</button>
+              <button type="button" disabled={output !== null} onClick={() => void downloadPacket('poshakh')}>Download Poshakh packet PDF</button>
+              <button type="button" disabled={output !== null} onClick={() => void downloadPacket('all')}>Download All copies PDF</button>
+              <button type="button" disabled={output !== null} onClick={() => void sharePacket('customer')}>Share Customer packet</button>
+              <button type="button" disabled={output !== null} onClick={() => void sharePacket('poshakh')}>Share Poshakh packet</button>
+            </div>
+            <p style={{ margin: '8px 0 0' }}>Packet order: product/tailoring bill first, then every tailoring job (design, instructions, fabric photos, measurements). Internal notes never print. Tailor copies omit price fields.</p>
           </> : <p>No saved drawing or garment instructions for this order yet.</p>}
         </section>}
         <p className="offline-bill-output-message" style={{ textAlign: 'center', opacity: .85 }}>Scroll down to see the full bill ↓</p>

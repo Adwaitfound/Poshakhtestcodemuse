@@ -49,9 +49,18 @@ export function openDocumentPrintView(title: string, css: string, content: strin
     try { view.print(); }
     catch (error) { hint.textContent = error instanceof Error ? error.message : 'Printing is unavailable. Return to the app and use Download PDF.'; }
   };
+  const close = doc.createElement('button');
+  close.type = 'button';
+  close.textContent = '✕ Close / Back';
+  close.setAttribute('aria-label', 'Close print preview and return to the app');
+  close.style.cssText = 'float:right;background:#fff;color:#102e23;border:0;border-radius:8px;font-weight:700;font-size:15px;';
+  close.onclick = () => {
+    try { view.close(); } catch { /* ignore */ }
+    if (!view.closed) hint.textContent = 'Use the browser back button or close this tab to return to the app. Your bill and drafts are unchanged.';
+  };
   const hint = doc.createElement('p');
   hint.textContent = 'Tap Print to choose a printer. If your browser does not offer printing, return to the app and use Download PDF, then open the file in your PDF app to print or share.';
-  controls.append(button, hint);
+  controls.append(close, button, hint);
   doc.body.appendChild(controls);
   const documentContent = doc.createElement('div');
   documentContent.innerHTML = content;

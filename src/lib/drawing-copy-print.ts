@@ -1,4 +1,4 @@
-import type { MeasurementBook } from './measurement-book'
+import { A4_RATIO, type MeasurementBook } from './measurement-book'
 import { tailorSlipQrSvg } from './tailor-slip'
 
 export type DrawingCopy = 'tailor' | 'customer' | 'poshakh'
@@ -117,8 +117,8 @@ export function openDrawingPrintView(options: {
     @page { size: ${size}; margin: 0 }
     * { box-sizing: border-box }
     body { margin: 0; background: #e6eae4; color: #173c2c; font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
-    .toolbar { padding: 12px; color: #173c2c; max-width: 900px; margin: auto }
-    button { padding: 10px 16px; margin-right: 8px; font-weight: 700 }
+    .toolbar { position: sticky; top: 0; z-index: 1000; background: #102e23; color: #fff; padding: 12px; color: #173c2c; max-width: 900px; margin: auto }
+    button { padding: 10px 16px; margin-right: 8px; font-weight: 700 } .close-view { float: right; background: #fff; color: #102e23; border: 0; border-radius: 8px; font-size: 15px }
     .notice { white-space: pre-wrap }
     .sheet { width: 297mm; height: 210mm; padding: 10mm 13mm 9mm; margin: 0 auto 8mm; background: #fffefa; display: flex; flex-direction: column; break-after: page; overflow: hidden }
     .sheet:last-child { break-after: auto }
@@ -251,14 +251,20 @@ export function openDrawingPrintView(options: {
     return node
   }
   const toolbar = make('div', 'toolbar')
-  const notice = make('p', 'notice', `Review every page and image.${copy === 'tailor' ? ' Check the drawing and instructions for handwritten prices before sharing.' : ''} Print, download or share uses the same pages. For Canon PRINT, share/open the PDF, choose ${format === 'thermal' ? '4 × 6' : `A4 ${format}`}, Fit entire page, and print all pages.`)
+  const notice = make('p', 'notice', `Review every page and image.${copy === 'tailor' ? ' Check the drawing and instructions for handwritten prices before sharing.' : ''} Print, download or share uses the same pages. For Canon PRINT, tap Open PDF for Canon PRINT, then in Safari tap Share and choose PRINT (tap More/Edit Actions to enable PRINT if it is hidden); if PRINT still does not appear, Save to Files and open it from Canon PRINT > Document Print. Choose ${format === 'thermal' ? '4 × 6' : `A4 ${format}`}, Fit entire page, and print all pages.`)
   const action = make('button', '', 'Print')
   action.type = 'button'
   const download = make('button', '', 'Download PDF')
   download.type = 'button'
-  const share = make('button', '', 'Share PDF (Canon app)')
+  const share = make('button', '', 'Share PDF')
   share.type = 'button'
-  toolbar.append(notice, action, download)
+  const openPdf = make('button', '', 'Open PDF for Canon PRINT')
+  openPdf.type = 'button'
+  const closeView = make('button', 'close-view', '✕ Close / Back')
+  closeView.type = 'button'
+  closeView.setAttribute?.('aria-label', 'Close print preview and return to the app')
+  closeView.onclick = () => { try { view.close() } catch { /* ignore */ } if (!view.closed) notice.textContent = 'Use the browser back button or close this tab to return to the app. Your bill and drafts are unchanged.' }
+  toolbar.append(closeView, notice, action, download, openPdf)
   let canShareFiles = false
   try { canShareFiles = typeof view.navigator?.share === 'function' && typeof view.navigator.canShare === 'function' && view.navigator.canShare({ files: [new File([''], 'check.pdf', { type: 'application/pdf' })] }) } catch { canShareFiles = false }
   if (canShareFiles) toolbar.append(share)
@@ -620,15 +626,24 @@ export function openDrawingPrintView(options: {
     canvas.width = canvas.height = 0
     return pages
   })()).catch(failure => { rendered = null; throw failure })
+  // Native-text PDF: the previous raster path drew each sheet through an SVG
+  // foreignObject (html-to-image toSvg, fonts skipped). On iOS Safari that
+  // renders embedded images but drops the HTML text, so Canon received
+  // photos with no instructions. Drawing text with pdf-lib guarantees the
+  // instructions/work details/measurements are visible and selectable.
+  const buildNativePdf = () => buildNativeCopyPdf({ copy, format, details, book, references, logoUrl, title: doc.title, printedPage, doc, view })
   const buildPdf = () => pdfFile ||= prepare((async () => {
-    const [pages, { PDFDocument }] = await Promise.all([renderPages(), import('pdf-lib')])
-    const pdf = await PDFDocument.create()
-    pdf.setTitle(doc.title)
-    for (const src of pages) {
-      const image = await pdf.embedJpg(src)
-      pdf.addPage([pageWidth, pageHeight]).drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight })
+    if (options.renderSheet) {
+      const [pages, { PDFDocument }] = await Promise.all([renderPages(), import('pdf-lib')])
+      const pdf = await PDFDocument.create()
+      pdf.setTitle(doc.title)
+      for (const src of pages) {
+        const image = await pdf.embedJpg(src)
+        pdf.addPage([pageWidth, pageHeight]).drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight })
+      }
+      return new File([new Uint8Array(await pdf.save())], `${doc.title}.pdf`, { type: 'application/pdf' })
     }
-    return new File([new Uint8Array(await pdf.save())], `${doc.title}.pdf`, { type: 'application/pdf' })
+    return buildNativePdf()
   })()).then(file => { readyFile = file; return file }, failure => { pdfFile = null; throw failure })
   const busy = async (button: HTMLButtonElement, label: string, run: () => Promise<void>) => {
     if (button.disabled || !printable()) return
@@ -665,10 +680,18 @@ export function openDrawingPrintView(options: {
     view.setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     notice.textContent = `Downloaded ${file.name}. Open it in Files or the Canon app to print.`
   })
+  openPdf.onclick = () => busy(openPdf, 'Preparing PDF…', async () => {
+    const file = await buildPdf()
+    const url = URL.createObjectURL(file)
+    const opened = view.open(url, '_blank')
+    if (!opened) { view.location.href = url }
+    notice.textContent = 'PDF opened in Safari. Tap Share, then PRINT for Canon PRINT (More/Edit Actions to enable PRINT if hidden). If PRINT does not appear, Save to Files, then Canon PRINT > Document Print > browse to the PDF. Choose A4 landscape, Fit entire page, print all pages.'
+    view.setTimeout(() => URL.revokeObjectURL(url), 300_000)
+  })
   share.onclick = () => busy(share, 'Preparing PDF…', async () => {
     if (!readyFile) {
       await buildPdf()
-      notice.textContent = 'PDF is ready. Tap Share PDF again. If Canon PRINT is not listed, tap Download PDF, open it in Files, then Share/Open in Canon PRINT.'
+      notice.textContent = 'PDF is ready. Tap Share PDF again, or Open PDF for Canon PRINT. In Safari tap Share and choose PRINT (More/Edit Actions to enable PRINT if hidden). If PRINT still does not appear, Save to Files, then Canon PRINT > Document Print > browse to the PDF.'
       return
     }
     try { await view.navigator.share({ files: [readyFile], title: doc.title }) }
@@ -676,5 +699,337 @@ export function openDrawingPrintView(options: {
       if (failure instanceof (doc.defaultView ?? window).DOMException && failure.name === 'AbortError') return
       throw failure
     }
+  })
+}
+
+type NativeCopyContext = {
+  copy: DrawingCopy; format: DrawingPrintFormat; details?: DrawingSheetDetails; book: MeasurementBook
+  references: DrawingReference[]; logoUrl: string; title: string
+  printedPage?: SVGSVGElement | null; doc: Document; view: Window
+}
+async function buildNativeCopyPdf(ctx: NativeCopyContext): Promise<File> {
+    const { copy, format, details, book, references, logoUrl, title, printedPage, doc, view } = ctx
+    const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string) => {
+      const node = doc.createElement(tag)
+      if (className) node.className = className
+      if (text !== undefined) node.textContent = text
+      return node
+    }
+    const absoluteUrl = (src: string) => {
+      if (/^(data:|blob:|https?:)/i.test(src)) return src
+      for (const base of [logoUrl, view.opener?.location?.href, view.location?.href]) {
+        try { if (base) return new URL(src, base).href } catch { /* try next base */ }
+      }
+      return src
+    }
+    const inlineAssets = new Map<string, Promise<string>>()
+    function inlineImageForPdf(src: string): Promise<string> {
+      if (src.startsWith('data:')) return Promise.resolve(src)
+      const url = new URL(src, doc.baseURI || view.location.href).href
+      let asset = inlineAssets.get(url)
+      if (!asset) {
+        asset = (async () => {
+          const fetcher = view.opener && !view.opener.closed ? view.opener.fetch.bind(view.opener) : view.fetch.bind(view)
+          const response = await fetcher(url, { credentials: 'include' })
+          if (!response.ok) throw new Error(`Could not load a print image (HTTP ${response.status}).`)
+          const blob = await response.blob()
+          return new Promise<string>((resolve, reject) => {
+            const reader = new (doc.defaultView ?? window).FileReader()
+            reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read a print image.'))
+            reader.onerror = () => reject(new Error('Could not read a print image.'))
+            reader.readAsDataURL(blob)
+          })
+        })()
+        inlineAssets.set(url, asset)
+      }
+      return asset
+    }
+    const money = (amount?: number) => amount === undefined || !Number.isFinite(amount) ? 'Unavailable' : `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+    const copyLabel = copy === 'tailor' ? 'TAILOR COPY' : copy === 'customer' ? 'CUSTOMER COPY' : 'POSHAKH COPY'
+    const orderDate = details?.orderDate ? new Date(`${details.orderDate}T12:00:00+05:30`) : null
+    const dateLabel = orderDate && !Number.isNaN(orderDate.getTime()) ? orderDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' }) : 'Not saved'
+    let slipQr = ''
+    try { slipQr = copy === 'tailor' && details?.slipCode ? tailorSlipQrSvg(details.slipCode) : '' } catch { slipQr = '' }
+    const dueDate = details?.dueDate ? new Date(`${details.dueDate}T12:00:00+05:30`) : null
+    const facts: [string, string][] = [
+      ['Garment', `${details?.type || 'Garment'}${details?.quantity && details.quantity > 1 ? ` × ${details.quantity}` : ''}`],
+      ...(dueDate && !Number.isNaN(dueDate.getTime()) ? [['Due', dueDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' })] as [string, string]] : []),
+      ...(details?.fabric?.trim() ? [['Fabric', details.fabric.trim()] as [string, string]] : []),
+      ...(details?.addons?.length ? [['Add-ons', details.addons.join(', ')] as [string, string]] : []),
+      ...(details?.takenBy?.trim() ? [['Order taken by', details.takenBy.trim()] as [string, string]] : []),
+    ]
+    const referenceGroups: { heading: string; list: DrawingReference[] }[] = [
+      { heading: 'Customer sample · match this', list: references.filter(reference => reference.kind === 'sample') },
+      { heading: 'Design reference', list: references.filter(reference => reference.kind === 'design') },
+      { heading: 'Measurement sheet', list: references.filter(reference => reference.kind === 'measurement') },
+      { heading: 'Fabric reference', list: references.filter(reference => !reference.kind || reference.kind === 'fabric') },
+    ].filter(group => group.list.length)
+    const handwritten = Boolean(book.strokes.length || book.texts?.length)
+    const typedInstructions = details?.instructions?.trim()
+    const instructionText = typedInstructions
+      ? handwritten ? `${typedInstructions}\nAlso follow the handwritten notes on the drawing above.` : typedInstructions
+      : handwritten ? 'See handwritten instructions on the drawing above.' : 'None'
+    const measurementEntries = Object.entries(details?.measurements || {}).filter(([, value]) => value.trim())
+    const entries = copy === 'tailor' ? orderedTailorMeasurements(Object.fromEntries(measurementEntries)) : measurementEntries
+    const [pageWidth, pageHeight] = format === 'thermal' ? [288, 432] : format === 'portrait' ? [595.28, 841.89] : [841.89, 595.28]
+
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
+    const pdf = await PDFDocument.create()
+    pdf.setTitle(title)
+    const font = await pdf.embedFont(StandardFonts.Helvetica)
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+    const ink = rgb(0.09, 0.24, 0.17), muted = rgb(0.41, 0.51, 0.45), line = rgb(0.19, 0.37, 0.27), pale = rgb(0.93, 0.96, 0.91)
+    const clean = (value: string) => value.replace(/₹/g, 'Rs. ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').split('').map(ch => ch === '\n' || ch.charCodeAt(0) <= 255 ? ch : '?').join('')
+    const wrap = (value: string, f: typeof font, size: number, maxWidth: number): string[] => {
+      const out: string[] = []
+      for (const raw of clean(value).split('\n')) {
+        let current = ''
+        for (const word of raw.split(/\s+/).filter(Boolean)) {
+          let piece = word
+          while (f.widthOfTextAtSize(piece, size) > maxWidth && piece.length > 1) {
+            let cut = piece.length - 1
+            while (cut > 1 && f.widthOfTextAtSize(piece.slice(0, cut), size) > maxWidth) cut--
+            if (current) { out.push(current); current = '' }
+            out.push(piece.slice(0, cut)); piece = piece.slice(cut)
+          }
+          const next = current ? `${current} ${piece}` : piece
+          if (f.widthOfTextAtSize(next, size) <= maxWidth) current = next
+          else { if (current) out.push(current); current = piece }
+        }
+        out.push(current)
+      }
+      return out
+    }
+    type Page = ReturnType<typeof pdf.addPage>
+    const footerLabelsPdf: string[] = []
+    const margin = format === 'thermal' ? 14 : 36
+    const contentW = pageWidth - margin * 2
+    const text = (page: Page, value: string, x: number, yTop: number, size: number, f: typeof font = font, color = ink) => {
+      page.drawText(clean(value), { x, y: pageHeight - yTop - size, size, font: f, color })
+    }
+    const centered = (page: Page, value: string, yTop: number, size: number, f: typeof font = bold) => {
+      const valueClean = clean(value)
+      text(page, valueClean, Math.max(margin, (pageWidth - f.widthOfTextAtSize(valueClean, size)) / 2), yTop, size, f)
+    }
+    const embedCache = new Map<string, Promise<unknown>>()
+    const dataUrlBytes = (dataUrl: string) => {
+      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+      const binary = (doc.defaultView ?? window).atob(base64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+      return bytes
+    }
+    const toJpegDataUrl = async (src: string): Promise<string> => {
+      const image = make('img')
+      image.src = src
+      await image.decode()
+      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight, 1))
+      const canvas = make('canvas')
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Cannot draw image')
+      context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL('image/jpeg', 0.9)
+    }
+    const embedSrc = (src: string) => {
+      let cached = embedCache.get(src)
+      if (!cached) {
+        cached = (async () => {
+          const dataUrl = src.startsWith('data:') ? src : await inlineImageForPdf(absoluteUrl(src))
+          if (/^data:image\/jpe?g/i.test(dataUrl)) return pdf.embedJpg(dataUrlBytes(dataUrl))
+          if (/^data:image\/png/i.test(dataUrl)) return pdf.embedPng(dataUrlBytes(dataUrl))
+          return pdf.embedJpg(dataUrlBytes(await toJpegDataUrl(dataUrl)))
+        })().catch(() => null)
+        embedCache.set(src, cached)
+      }
+      return cached as Promise<{ width: number; height: number } | null>
+    }
+    const drawImageFit = async (page: Page, src: string, x: number, yTop: number, w: number, h: number, label: string) => {
+      const embedded = await embedSrc(src) as { width: number; height: number } | null
+      page.drawRectangle({ x, y: pageHeight - yTop - h, width: w, height: h, borderColor: line, borderWidth: 0.7, color: rgb(1, 1, 1) })
+      if (!embedded) { wrap(`Image could not load: ${label}`, font, 8, w - 8).slice(0, 3).forEach((row, i) => text(page, row, x + 4, yTop + 6 + i * 10, 8, font, muted)); return }
+      const scale = Math.min(w / embedded.width, h / embedded.height)
+      const dw = embedded.width * scale, dh = embedded.height * scale
+      page.drawImage(embedded as never, { x: x + (w - dw) / 2, y: pageHeight - yTop - h + (h - dh) / 2, width: dw, height: dh })
+    }
+    const header = async (page: Page, footerLabel: string) => {
+      footerLabelsPdf.push(footerLabel)
+      text(page, 'ORDER DATE', margin, margin, 7, bold, muted)
+      text(page, dateLabel, margin, margin + 10, 10, bold)
+      await drawImageFit(page, logoUrl, pageWidth - margin - 105, margin - 6, 105, 40, 'Poshakh logo')
+      if (copy === 'tailor' && slipQr) {
+        await drawImageFit(page, slipQr, pageWidth - margin - 170, margin - 6, 42, 42, 'Tailor slip QR')
+        text(page, 'SCAN WHEN', pageWidth - margin - 124, margin + 4, 6.5, bold, muted)
+        text(page, 'RETURNED', pageWidth - margin - 124, margin + 13, 6.5, bold, muted)
+      }
+      page.drawLine({ start: { x: margin, y: pageHeight - margin - 38 }, end: { x: pageWidth - margin, y: pageHeight - margin - 38 }, thickness: 1.1, color: line })
+      centered(page, copyLabel, margin + 46, format === 'thermal' ? 17 : 24)
+      centered(page, `${details?.customerName?.trim() || 'Customer not specified'} - ${details?.orderNumber || 'Order not saved'}`, margin + (format === 'thermal' ? 70 : 78), format === 'thermal' ? 10 : 14)
+      return margin + (format === 'thermal' ? 88 : 102)
+    }
+    // Page 1: drawing + work details + references + instruction band.
+    const first = pdf.addPage([pageWidth, pageHeight])
+    let y = await header(first, copy === 'tailor' ? 'DESIGN & WORK DETAILS' : 'DESIGN & MEASUREMENT SHEET')
+    if (copy !== 'tailor') {
+      const pending = details?.billTotalPending ? 'Quote pending' : details?.balanceDue !== undefined ? money(details.balanceDue) : details?.billTotal !== undefined && details.paid !== undefined ? money(Math.max(0, Math.round((details.billTotal - details.paid) * 100) / 100)) : 'Unavailable'
+      centered(first, `Bill total ${details?.billTotalPending ? 'Quote pending' : money(details?.billTotal)}   Paid ${money(details?.paid)}   Pending ${pending}   Garment charges ${money(details?.garmentCharge)}`, y, 10, bold)
+      y += 18
+    }
+    const landscape = format === 'landscape'
+    const instructionReserve = landscape ? 118 : 132
+    const mainH = Math.max(120, pageHeight - y - instructionReserve - margin - 16)
+    const drawingW = landscape ? contentW * 0.58 : contentW
+    const sideX = landscape ? margin + drawingW + 14 : margin
+    const sideW = landscape ? contentW - drawingW - 14 : contentW
+    text(first, `DESIGN & DRAWING - ${details?.type || 'Garment'}`, margin, y, 8, bold, muted)
+    const drawingTop = y + 14
+    const drawingH = landscape ? mainH - 14 : Math.min(mainH * 0.52, 250)
+    // Rasterise only the drawing SVG (strokes/placed photos); all page text is native.
+    let drawingSrc = ''
+    try {
+      let svgText = ''
+      if (printedPage) {
+        const clone = printedPage.cloneNode(true) as SVGSVGElement
+        const svgImages = Array.from(clone.querySelectorAll<SVGImageElement>('image'))
+        const sources = await Promise.all(svgImages.map(image => inlineImageForPdf(absoluteUrl(image.href.baseVal)).catch(() => image.href.baseVal)))
+        svgImages.forEach((image, index) => image.setAttribute('href', sources[index]))
+        clone.setAttribute('width', '1414'); clone.setAttribute('height', '1000')
+        svgText = new (doc.defaultView ?? window).XMLSerializer().serializeToString(clone)
+      } else {
+        const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+        const placed = await Promise.all((book.images || []).map(async item => ({ item, src: await inlineImageForPdf(absoluteUrl(item.src)).catch(() => '') })))
+        svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${1000 * A4_RATIO} 1000" width="1414" height="1000"><rect width="${1000 * A4_RATIO}" height="1000" fill="#ffffff"/>`
+          + (book.background === 'lined' ? Array.from({ length: 19 }, (_, i) => `<line x1="0" x2="${1000 * A4_RATIO}" y1="${(i + 1) * 50}" y2="${(i + 1) * 50}" stroke="#cbd5e1"/>`).join('') : '')
+          + placed.filter(({ src }) => src).map(({ item, src }) => `<image href="${src}" x="${item.x * A4_RATIO}" y="${item.y}" width="${item.width * A4_RATIO}" height="${item.height}" preserveAspectRatio="xMidYMid meet"/>`).join('')
+          + (book.strokes || []).map(stroke => stroke.points.length === 1
+            ? `<circle cx="${stroke.points[0][0] * A4_RATIO}" cy="${stroke.points[0][1]}" r="${stroke.width / 2}" fill="${esc(stroke.color)}"/>`
+            : `<polyline points="${stroke.points.map(([x, y]) => `${x * A4_RATIO},${y}`).join(' ')}" fill="none" stroke="${esc(stroke.color)}" stroke-width="${stroke.width}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')
+          + (book.texts || []).map(item => `<text x="${item.x * A4_RATIO}" y="${item.y}" font-size="${item.size}" font-family="sans-serif" fill="${esc(item.color)}">${esc(item.text)}</text>`).join('')
+          + '</svg>'
+      }
+      drawingSrc = await toJpegDataUrl(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`)
+    } catch { drawingSrc = '' }
+    if (drawingSrc) await drawImageFit(first, drawingSrc, margin, drawingTop, drawingW, drawingH, 'Design drawing')
+    else { first.drawRectangle({ x: margin, y: pageHeight - drawingTop - drawingH, width: drawingW, height: drawingH, borderColor: line, borderWidth: 0.7 }); text(first, 'Drawing could not be rendered - see app drawing.', margin + 8, drawingTop + 10, 10, bold) }
+    let sideY = landscape ? y : drawingTop + drawingH + 12
+    text(first, copy === 'tailor' ? 'WORK DETAILS' : 'GARMENT DETAILS', sideX, sideY, 8, bold, muted); sideY += 14
+    for (const [label, value] of facts) {
+      const rows = wrap(value, bold, 9.5, sideW - 92)
+      text(first, label, sideX, sideY, 9, bold, muted)
+      rows.forEach((row, i) => text(first, row, sideX + 92, sideY + i * 12, 9.5, bold))
+      sideY += Math.max(14, rows.length * 12 + 2)
+    }
+    const refs = referenceGroups.flatMap(group => group.list.map(reference => ({ ...reference, heading: group.heading })))
+    const sideBottom = y + mainH
+    if (refs.length) {
+      sideY += 4
+      text(first, refs[0].heading.toUpperCase(), sideX, sideY, 8, bold, muted); sideY += 12
+      const cols = landscape ? 2 : 3
+      const thumbW = (sideW - (cols - 1) * 8) / cols
+      const rowsFit = Math.max(1, Math.floor((sideBottom - sideY) / (thumbW * 0.78 + 16)))
+      const shown = refs.slice(0, cols * rowsFit)
+      for (let i = 0; i < shown.length; i++) {
+        const col = i % cols, row = Math.floor(i / cols)
+        const x = sideX + col * (thumbW + 8), top = sideY + row * (thumbW * 0.78 + 16)
+        await drawImageFit(first, shown[i].src, x, top, thumbW, thumbW * 0.78, shown[i].label)
+        text(first, wrap(shown[i].label, font, 7, thumbW)[0] || '', x, top + thumbW * 0.78 + 3, 7, font, muted)
+      }
+      if (shown.length < refs.length) text(first, `+ ${refs.length - shown.length} more reference photo(s) on the next page`, sideX, sideBottom - 10, 8, bold)
+      ;(first as unknown as { __extraRefs?: typeof refs }).__extraRefs = refs.slice(shown.length)
+    }
+    const bandTop = y + mainH + 10
+    const bandH = pageHeight - margin - 16 - bandTop
+    first.drawRectangle({ x: margin, y: pageHeight - bandTop - bandH, width: contentW, height: bandH, borderColor: line, borderWidth: 1, color: rgb(1, 1, 1) })
+    text(first, 'Garment instructions', margin + 10, bandTop + 8, 12, bold)
+    const instructionRows = wrap(instructionText, bold, 11.5, contentW - 20)
+    const rowsThatFit = Math.max(1, Math.floor((bandH - 34) / 15))
+    const overflowInstructions = instructionRows.length > rowsThatFit
+    ;(overflowInstructions ? ['See Garment instructions on the next page.'] : instructionRows)
+      .forEach((row, i) => text(first, row, margin + 10, bandTop + 28 + i * 15, 11.5, bold))
+    // Continuation: full instructions and/or extra reference photos.
+    const extraRefs = ((first as unknown as { __extraRefs?: typeof refs }).__extraRefs || [])
+    if (overflowInstructions || extraRefs.length) {
+      let page = pdf.addPage([pageWidth, pageHeight])
+      let cy = await header(page, 'WORK DETAILS - CONTINUED')
+      if (overflowInstructions) {
+        text(page, 'Garment instructions', margin, cy, 13, bold); cy += 22
+        for (const row of instructionRows) {
+          if (cy > pageHeight - margin - 34) { page = pdf.addPage([pageWidth, pageHeight]); cy = await header(page, 'WORK DETAILS - CONTINUED'); text(page, 'Garment instructions - continued', margin, cy, 13, bold); cy += 22 }
+          text(page, row, margin, cy, 12, bold); cy += 16
+        }
+        cy += 10
+      }
+      if (extraRefs.length) {
+        if (cy > pageHeight - margin - 180) { page = pdf.addPage([pageWidth, pageHeight]); cy = await header(page, 'WORK DETAILS - CONTINUED') }
+        text(page, 'Reference photos - continued', margin, cy, 12, bold); cy += 20
+        const cols = landscape ? 3 : 2
+        const thumbW = (contentW - (cols - 1) * 10) / cols
+        for (let i = 0; i < extraRefs.length; i++) {
+          const col = i % cols
+          if (col === 0 && i > 0) cy += thumbW * 0.78 + 22
+          if (cy + thumbW * 0.78 + 18 > pageHeight - margin - 16) { page = pdf.addPage([pageWidth, pageHeight]); cy = await header(page, 'WORK DETAILS - CONTINUED') }
+          const x = margin + col * (thumbW + 10)
+          await drawImageFit(page, extraRefs[i].src, x, cy, thumbW, thumbW * 0.78, extraRefs[i].label)
+          text(page, wrap(extraRefs[i].label, font, 8, thumbW)[0] || '', x, cy + thumbW * 0.78 + 4, 8, font, muted)
+        }
+      }
+    }
+    // Measurements (tailor: from page 2; others: following pages).
+    if (copy === 'tailor' || entries.length) {
+      let index = 0
+      do {
+        const page = pdf.addPage([pageWidth, pageHeight])
+        let cy = await header(page, index ? 'MEASUREMENTS - CONTINUED' : 'MEASUREMENTS')
+        text(page, index ? 'Measurements - continued' : 'Measurements', margin, cy, 13, bold)
+        const unitLabel = `${details?.unit || 'Units not recorded'} - ${details?.confirmed ? 'Staff confirmed' : 'Not confirmed'}`
+        text(page, unitLabel, pageWidth - margin - font.widthOfTextAtSize(clean(unitLabel), 9), cy + 2, 9, font, muted)
+        cy += 24
+        const pairs = 2
+        const colW = contentW / (pairs * 2)
+        const rowH = format === 'thermal' ? 18 : 24
+        const rowsFit = Math.max(1, Math.floor((pageHeight - margin - 20 - cy) / rowH) - 1)
+        const chunk = entries.slice(index, index + rowsFit * pairs)
+        const rows = Math.max(1, Math.ceil(chunk.length / pairs))
+        for (let c = 0; c < pairs; c++) {
+          page.drawRectangle({ x: margin + c * colW * 2, y: pageHeight - cy - rowH, width: colW * 2, height: rowH, color: pale, borderColor: line, borderWidth: 0.5 })
+          text(page, 'MEASUREMENT', margin + c * colW * 2 + 6, cy + 6, 8, bold, muted)
+          text(page, 'VALUE', margin + c * colW * 2 + colW + 6, cy + 6, 8, bold, muted)
+        }
+        cy += rowH
+        if (!chunk.length) text(page, 'No measurements entered', margin + 6, cy + 6, 11, bold)
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < pairs; c++) {
+            const entry = chunk[c * rows + r]
+            const x = margin + c * colW * 2
+            page.drawRectangle({ x, y: pageHeight - cy - rowH, width: colW * 2, height: rowH, borderColor: line, borderWidth: 0.5 })
+            if (entry) {
+              text(page, wrap(entry[0], font, 10.5, colW - 12)[0] || '', x + 6, cy + 6, 10.5)
+              text(page, wrap(entry[1], bold, 11, colW - 12)[0] || '', x + colW + 6, cy + 6, 11, bold)
+            }
+          }
+          cy += rowH
+        }
+        index += chunk.length || entries.length || 1
+      } while (index < entries.length)
+    }
+    pdf.getPages().forEach((page, i) => {
+      text(page, `${footerLabelsPdf[i] || ''} - PAGE ${i + 1} OF ${footerLabelsPdf.length}`, margin, pageHeight - margin - 2, 7.5, font, muted)
+      text(page, 'POSHAKH', pageWidth - margin - bold.widthOfTextAtSize('POSHAKH', 7.5), pageHeight - margin - 2, 7.5, bold, muted)
+    })
+    return new File([new Uint8Array(await pdf.save())], `${title}.pdf`, { type: 'application/pdf' })
+  }
+
+export async function createDrawingCopyPdf(options: {
+  copy: DrawingCopy; format?: DrawingPrintFormat; book: MeasurementBook
+  references: DrawingReference[]; details?: DrawingSheetDetails; logoUrl: string
+}): Promise<File> {
+  const format = options.format || 'landscape'
+  return buildNativeCopyPdf({
+    copy: options.copy, format, details: options.details, book: options.book,
+    references: options.references, logoUrl: options.logoUrl,
+    title: drawingCopyFileName(options.copy, options.details),
+    printedPage: null, doc: document, view: window,
   })
 }

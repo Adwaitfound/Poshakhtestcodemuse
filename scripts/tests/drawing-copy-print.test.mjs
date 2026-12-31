@@ -36,7 +36,7 @@ function fixture(copy, format, overrides = {}) {
     unit: 'in', confirmed: true, instructions: 'No special instructions', billTotal: 900, paid: 200, garmentCharge: 300, ...overrides.details }
   openDrawingPrintView({ view, page, book: overrides.book || { version: 1, background: 'blank', images: [], strokes: [] }, references: overrides.references || [], details, copy, format, logoUrl: 'https://app.poshakhfabrics.com/drawing-copy-logo.png', renderSheet: overrides.renderSheet ?? (async sheet => `data:image/jpeg;base64,${sheet.className}`) })
   const elements = () => walk(doc.body)
-  return { elements, doc, details, selection, print: () => elements().find(item => item.tag === 'button').onclick(), get printCalls() { return printCalls }, opener, get titleDuringPrint() { return titleDuringPrint } }
+  return { elements, doc, details, selection, print: () => elements().find(item => item.tag === 'button' && item.textContent === 'Print').onclick(), get printCalls() { return printCalls }, opener, get titleDuringPrint() { return titleDuringPrint } }
 }
 
 test('print is native (no rendered-image pages) so iOS AirPrint cannot split sheets', async () => {
@@ -147,7 +147,7 @@ test('tailor copy keeps design and work details on page 1 and every measurement 
 test('every copy prints natively, one sheet per page, with numbered footers', async () => {
   for (const copy of ['tailor', 'customer', 'poshakh']) {
     const ui = fixture(copy, 'landscape')
-    assert.deepEqual(ui.elements().filter(item => item.tag === 'button').map(item => item.textContent), ['Print', 'Download PDF'])
+    assert.deepEqual(ui.elements().filter(item => item.tag === 'button').map(item => item.textContent), ['✕ Close / Back', 'Print', 'Download PDF', 'Open PDF for Canon PRINT'])
     await ui.print()
     assert.equal(ui.printCalls, 1)
     const sheets = ui.elements().filter(item => item.className.startsWith('sheet'))
@@ -252,4 +252,17 @@ test('handwritten drawing notes are called out when typed instructions are empty
   const band = ui.elements().find(item => item.className === 'instruction-band')
   assert.ok(band.children.some(item => item.textContent === 'See handwritten instructions on the drawing above.'))
   assert.ok(ui.elements().some(item => item.tag === 'img' && item.src === 'https://app.poshakhfabrics.com/api/fc/order-media/123'))
+})
+
+test('download/share PDF draws native text so iOS cannot drop instructions', async () => {
+  const fs = await import('node:fs')
+  const source = fs.readFileSync(new URL('../../src/lib/drawing-copy-print.ts', import.meta.url), 'utf8')
+  assert.match(source, /buildNativePdf/)
+  assert.match(source, /Garment instructions/)
+  assert.match(source, /Open PDF for Canon PRINT/)
+  assert.match(source, /Document Print/)
+  // Native path must not rasterise whole sheets through html-to-image.
+  const native = source.slice(source.indexOf('async function buildNativeCopyPdf'), source.indexOf('export async function createDrawingCopyPdf'))
+  assert.doesNotMatch(native, /toSvg|html-to-image/)
+  assert.match(native, /drawText|text\(first, 'Garment instructions'/)
 })
