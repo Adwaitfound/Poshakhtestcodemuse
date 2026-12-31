@@ -117,7 +117,7 @@ import { billItemLabel, type OfflineBill } from './offline-bill';
 
 // Native-text bill PDF for combined packets: rasterising the receipt through
 // html-to-image drops text on iOS Safari (same failure as drawing copies).
-export async function createNativeBillPdf(order: OfflineBill, money: (value: number) => string): Promise<File> {
+export async function createNativeBillPdf(order: OfflineBill, money: (value: number) => string, options: { hidePayment?: boolean; totalLabel?: string } = {}): Promise<File> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Poshakh bill ${order.orderNumber}`);
@@ -176,10 +176,14 @@ export async function createNativeBillPdf(order: OfflineBill, money: (value: num
   ensure(150);
   if (Number(order.discountTotal) > 0) { text('Discount', margin, 12); right(`-${money(Number(order.discountTotal))}`, 12); y += 20; }
   for (const part of order.combinedFrom || []) { text(`${part.billKind === 'tailoring' ? 'Tailoring' : 'Products'} - ${part.orderNumber}`, margin, 12); right(money(part.total), 12); y += 20; }
-  text('Total bill', margin, 20, bold); right(money(total), 20, bold); y += 32;
-  text('Amount paid', margin, 13); right(money(paid), 13); y += 22;
-  text('Balance due', margin, 13, bold); right(money(balance), 13, bold); y += 28;
-  text(`Payment method: ${order.paymentMode || 'Not recorded'}`, margin, 11, font, muted); y += 30;
+  text(options.totalLabel || 'Total bill', margin, 20, bold); right(money(total), 20, bold); y += 32;
+  if (!options.hidePayment) {
+    text('Amount paid', margin, 13); right(money(paid), 13); y += 22;
+    text('Balance due', margin, 13, bold); right(money(balance), 13, bold); y += 28;
+    text(`Payment method: ${order.paymentMode || 'Not recorded'}`, margin, 11, font, muted); y += 30;
+  } else {
+    text('Payment is recorded on the combined bill for this order.', margin, 11, font, muted); y += 30;
+  }
   centered('Thank you for choosing Poshakh.', 14); y += 24;
   centered('Phone: 8484820051  |  contact@poshakhfabrics.com  |  www.poshakhfabrics.com', 10, font); y += 18;
   centered('Poshakh - A Legacy of Fabric', 9, bold);

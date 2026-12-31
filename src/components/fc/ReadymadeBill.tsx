@@ -220,6 +220,64 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
       else setOutputError(error instanceof Error ? error.message : 'Could not share the combined packet.')
     } finally { outputLocked.current = false; setOutput(null) }
   }
+
+  const buildJobPacket = async (garment: NonNullable<OfflineBill['garments']>[number], index: number, copy: DrawingCopy): Promise<File> => {
+    const garmentCharge = Number(garment.serviceCharge || 0) + Number(garment.addonCharges || 0)
+    const jobBill: OfflineBill = {
+      ...order,
+      billKind: 'tailoring',
+      combinedFrom: undefined,
+      items: [
+        { itemName: `${garment.type || 'Garment'} tailoring${Number(garment.quantity) > 1 ? ` x ${garment.quantity}` : ''}`, price: Number(garment.serviceCharge || 0), qty: 1, lineType: 'service' },
+        ...(Number(garment.addonCharges) > 0 ? [{ itemName: garment.addons?.length ? garment.addons.join(', ') : `${garment.type || 'Garment'} add-ons`, price: Number(garment.addonCharges), qty: 1, lineType: 'service' as const }] : []),
+      ],
+      totalBill: garmentCharge, totalAmount: garmentCharge, advancePaid: 0, paidAmount: 0,
+    }
+    const parts: File[] = []
+    if (copy !== 'tailor') parts.push(await createNativeBillPdf(jobBill, money, { hidePayment: true, totalLabel: 'Total for this tailoring job' }))
+    parts.push(await createDrawingCopyPdf({
+      copy, format: 'landscape',
+      book: garment.measurementBook || { version: 1, layout: 'landscape', background: 'lined', strokes: [], images: [] },
+      references: referencesFor(garment),
+      logoUrl: new URL('/drawing-copy-logo.png', window.location.origin).href,
+      details: {
+        type: garment.type || 'Garment', measurements: garment.measurements || {}, unit: garment.measurementUnit || 'in', confirmed: !!garment.measurementsConfirmed,
+        instructions: garment.instructions || '', customerName: order.customerName, orderNumber: order.orderNumber,
+        slipCode: copy === 'tailor' && order.id && garment.id ? tailorSlipCode(order.id, garment.id) : undefined,
+        orderDate: order.orderDate, takenBy: orderTakenBy(order), dueDate: garment.dueDate, quantity: garment.quantity,
+        fabric: tailoringFabricLabel(garment), addons: garment.addons, garmentCharge,
+        billTotal: Number(total), paid: Number(paid), ...(order.status === 'Cancelled' ? { balanceDue: 0 } : {}),
+      },
+    }))
+    const label = copy === 'tailor' ? 'Tailor' : copy === 'customer' ? 'Customer' : 'Poshakh'
+    return mergePdfFiles(parts, `${label} - ${garment.type || 'Garment'} job ${index + 1} - ${order.customerName || 'Customer'} - ${order.orderNumber}.pdf`.replace(/[\\/:*?"<>|]+/g, ' '))
+  }
+  const runPacket = async (kind: string, build: () => Promise<File>, mode: 'download' | 'share') => {
+    if (outputLocked.current) return
+    outputLocked.current = true; setOutput('packet'); setOutputError(''); setOutputMessage('')
+    try {
+      if (mode === 'share' && packetFile?.signature === signature && packetFile.kind === kind) {
+        await navigator.share({ files: [packetFile.file], title: packetFile.file.name })
+        setOutputMessage('Share sheet completed.')
+        return
+      }
+      const file = await build()
+      setPacketFile({ file, signature, kind })
+      if (mode === 'share') {
+        if (!navigator.share || !navigator.canShare?.({ files: [file] })) throw new Error('This browser cannot share PDF files. Download the PDF and attach it manually.')
+        setOutputMessage(`${file.name} ready. Tap the same Share button again to choose WhatsApp/Canon PRINT.`)
+      } else {
+        const url = URL.createObjectURL(file)
+        const link = document.createElement('a'); link.href = url; link.download = file.name
+        document.body.appendChild(link); link.click(); link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+        setOutputMessage(`${file.name} downloaded. Open it in Files/Canon PRINT to print all pages, or tap Share to send it.`)
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') setOutputMessage('Sharing cancelled.')
+      else setOutputError(error instanceof Error ? error.message : 'Could not prepare the PDF.')
+    } finally { outputLocked.current = false; setOutput(null) }
+  }
   return createPortal(
     <div className="offline-bill-overlay" role="dialog" aria-modal="true" aria-label={`Bill ${order.orderNumber}`}>
       <style ref={styles}>{`
@@ -331,6 +389,17 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
               <button type="button" disabled={output !== null} onClick={() => void sharePacket('customer')}>Share Customer packet</button>
               <button type="button" disabled={output !== null} onClick={() => void sharePacket('poshakh')}>Share Poshakh packet</button>
             </div>
+            <p style={{ margin: '14px 0 8px' }}><strong>Separate PDF per tailoring job</strong> · send/print each garment independently</p>
+            {drawings.map((garment, index) => <div key={garment.id || index} style={{ marginBottom: 10 }}>
+              <p style={{ margin: '0 0 6px' }}>{index + 1}. {garment.type || 'Garment'} · {order.orderNumber}</p>
+              <div className="offline-bill-drawings-buttons">
+                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-customer`, () => buildJobPacket(garment, index, 'customer'), 'download')}>Download Customer PDF · {garment.type || 'Garment'}</button>
+                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-customer`, () => buildJobPacket(garment, index, 'customer'), 'share')}>Share Customer PDF · {garment.type || 'Garment'}</button>
+                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-poshakh`, () => buildJobPacket(garment, index, 'poshakh'), 'download')}>Download Poshakh PDF · {garment.type || 'Garment'}</button>
+                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-poshakh`, () => buildJobPacket(garment, index, 'poshakh'), 'share')}>Share Poshakh PDF · {garment.type || 'Garment'}</button>
+                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-tailor`, () => buildJobPacket(garment, index, 'tailor'), 'download')}>Download Tailor PDF · {garment.type || 'Garment'}</button>
+              </div>
+            </div>)}
             <p style={{ margin: '8px 0 0' }}>Packet order: product/tailoring bill first, then every tailoring job (design, instructions, fabric photos, measurements). Internal notes never print. Tailor copies omit price fields.</p>
           </> : <p>No saved drawing or garment instructions for this order yet.</p>}
         </section>}
