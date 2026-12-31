@@ -32,6 +32,7 @@ import UnifiedCheckout from './fc/UnifiedCheckout'
 import type { BillKind, CustomerOrder, CustomerProfile } from '@/lib/customer-tailoring'
 import { MASTER_OFFLINE_PAUSED } from '@/lib/offline-maintenance'
 import OfflineMaintenance from './OfflineMaintenance'
+import HardRefreshButton from './HardRefreshButton'
 import { createReadPollingPolicy } from '@/lib/read-polling'
 import NewOrderToasts, { OrderAlertControls, alertBody, alertTitle, type OrderAlert } from './fc/NewOrderToasts'
 import { createOrderAlertMonitor, playCashSound, type AlertRow } from '@/lib/new-order-alerts'
@@ -769,6 +770,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
           <OrderAlertControls onSoundReady={() => setOrderAlertDeliveryError('')} />
           <a href="/scan" title="Universal scanner" aria-label="Universal scanner" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-700 text-emerald-100"><ScanLine className="h-5 w-5" /></a>
           <button type="button" aria-label="Refresh store data" title="Refresh store data" onClick={() => void refreshCurrentStore.current()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-700 text-emerald-100"><RefreshCw className="h-5 w-5" /></button>
+          <HardRefreshButton />
           {onExit ? <button type="button" onClick={onExit} aria-label="Back to main app" title="Back to main app" className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-600/50 px-3 text-emerald-100 transition hover:bg-emerald-950/40"><ArrowLeft className="h-4 w-4" /><span className="hidden text-xs font-bold sm:inline">Main app</span></button> : <button type="button" onClick={() => void logout()} disabled={isTransitioning} aria-label="Log out" title="Log out" className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-400/30 px-3 text-red-200 transition hover:bg-red-950/40 disabled:opacity-50"><LogOut className="h-4 w-4" /><span className="hidden text-xs font-bold sm:inline">Logout</span></button>}
         </div>
         {loadError && <p role="alert" className="mx-auto max-w-7xl px-3 py-2 text-sm text-red-200">{loadError} Previously loaded data may be out of date. Use Refresh store data.</p>}

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import { useAuth } from '@/context/AuthProvider'
+import HardRefreshButton from './HardRefreshButton'
 
 export default function LoginScreen() {
   const { login } = useAuth()
@@ -75,6 +76,10 @@ export default function LoginScreen() {
             {loading ? 'Please wait...' : 'Sign In'}
           </button>
         </form>
+        <div className="mt-4 text-center">
+          <HardRefreshButton className="w-full" />
+          <p className="mt-2 text-[11px] text-gray-500">App looking old or stuck? Tap Hard Refresh to load the latest version.</p>
+        </div>
       </div>
     </div>
   )

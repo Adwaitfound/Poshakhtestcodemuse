@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState, type ComponentProps } from 'react'
+import HardRefreshButton from './HardRefreshButton'
 import { useAuth } from '@/context/AuthProvider'
 import { supabase } from '@/lib/supabase'
 import Inventory from './Inventory'
@@ -106,7 +107,7 @@ export default function OperationsWorkspace({ profile }: { profile: Profile }) {
     <header className="sticky top-0 z-30 space-y-3 border-b border-emerald-800 bg-emerald-950 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-bold">Poshakh Operations</h1><p className="text-sm text-emerald-200">{profile.name} · Operations manager</p></div>
-        <div className="flex gap-2"><a href="/scan" className="min-h-11 rounded-xl border border-emerald-600 px-4 py-2.5">Scan</a><button className="min-h-11 px-4" onClick={() => void logout()}>Sign out</button></div>
+        <div className="flex flex-wrap gap-2"><HardRefreshButton /><a href="/scan" className="min-h-11 rounded-xl border border-emerald-600 px-4 py-2.5">Scan</a><button className="min-h-11 px-4" onClick={() => void logout()}>Sign out</button></div>
       </div>
       <nav aria-label="Operations workspaces" className="flex flex-wrap gap-2">{(['online', 'offline', 'fba'] as const).map(mode => <button key={mode} aria-pressed={workspace === mode} onClick={() => changeWorkspace(mode)} className={`min-h-11 rounded-xl px-4 font-bold ${workspace === mode ? 'bg-lime-400 text-emerald-950' : 'bg-emerald-900'}`}>{mode === 'online' ? 'Online / Readymades' : mode === 'offline' ? 'Offline FC + BR' : 'Amazon FBA'}</button>)}</nav>
       <p className="text-xs text-emerald-200">Selling prices and bill amounts are available. Costs and profits are restricted outside Tailor Floor.</p>

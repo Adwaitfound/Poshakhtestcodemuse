@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { FABRICS_TABLE, ORDERS_TABLE, DEFAULT_ORDER_COSTS, isOwner } from '@/lib/utils'
 import { useAuth } from '@/context/AuthProvider'
 import LoginScreen from '@/components/LoginScreen'
+import HardRefreshButton from '@/components/HardRefreshButton'
 import TabBoundary from '@/components/TabBoundary'
 import {
   HomeIcon, BoxIcon, ClipboardIcon, TableIcon, LogOutIcon,
@@ -611,32 +612,7 @@ export default function HomePage() {
                 Ads Command
               </a>
             )}
-            <button
-              onClick={async () => {
-                try {
-                  // Unregister service workers (PWA caches)
-                  if ('serviceWorker' in navigator) {
-                    const regs = await navigator.serviceWorker.getRegistrations()
-                    await Promise.all(regs.map(r => r.unregister()))
-                  }
-                  // Clear Cache Storage
-                  if ('caches' in window) {
-                    const keys = await caches.keys()
-                    await Promise.all(keys.map(k => caches.delete(k)))
-                  }
-                } catch (e) { console.error('Hard refresh cleanup error', e) }
-                // Force a cache-busting reload
-                const url = new URL(window.location.href)
-                url.searchParams.set('_', String(Date.now()))
-                window.location.href = url.toString()
-              }}
-              className="h-9 w-9 sm:h-10 sm:w-10 bg-amber-600 text-white rounded-2xl flex items-center justify-center hover:bg-amber-500 active:scale-95 transition-all shadow-lg"
-              title="Hard Refresh (clear cache & reload)"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
+            <HardRefreshButton />
             <button
               onClick={async () => {
                 const url = `${window.location.origin}/scan`
