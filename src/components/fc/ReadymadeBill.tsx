@@ -78,6 +78,8 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
   const [outputMessage, setOutputMessage] = useState('')
   const [drawingIndex, setDrawingIndex] = useState(0)
   const [drawingCopy, setDrawingCopy] = useState<DrawingCopy | null>(null)
+  const [copyChoice, setCopyChoice] = useState<'customer'|'poshakh'|'tailor'|'all'>('customer')
+  const [jobChoice, setJobChoice] = useState<'all'|number>('all')
   const signature = JSON.stringify(order)
   async function shareBill() {
     if (outputLocked.current) return
@@ -163,9 +165,9 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
       ...(linkedFabricImage ? [{ src: linkedFabricImage, label: garment.fabricName || linkedMaterial?.itemName || 'fabric', kind: 'fabric' as const }] : []),
     ]
   }
-  const buildPacket = async (kind: 'customer' | 'poshakh' | 'all'): Promise<File> => {
+  const buildPacket = async (kind: 'customer' | 'poshakh' | 'tailor' | 'all'): Promise<File> => {
     const copies: DrawingCopy[] = kind === 'all' ? ['customer', 'poshakh', 'tailor'] : [kind]
-    const parts: File[] = [await createNativeBillPdf(order, money)]
+    const parts: File[] = kind === 'tailor' ? [] : [await createNativeBillPdf(order, money)]
     for (const copy of copies) {
       for (const garment of drawings) {
         parts.push(await createDrawingCopyPdf({
@@ -185,10 +187,10 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         }))
       }
     }
-    const label = kind === 'all' ? 'All copies' : kind === 'customer' ? 'Customer packet' : 'Poshakh packet'
+    const label = kind === 'all' ? 'All copies' : kind === 'customer' ? 'Customer packet' : kind === 'tailor' ? 'Tailor packet' : 'Poshakh packet'
     return mergePdfFiles(parts, `${label} - ${order.customerName || 'Customer'} - ${order.orderNumber}.pdf`.replace(/[\\/:*?"<>|]+/g, ' '))
   }
-  const downloadPacket = async (kind: 'customer' | 'poshakh' | 'all') => {
+  const downloadPacket = async (kind: 'customer' | 'poshakh' | 'tailor' | 'all') => {
     if (outputLocked.current) return
     outputLocked.current = true; setOutput('packet'); setOutputError(''); setOutputMessage('')
     try {
@@ -203,7 +205,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
       setOutputError(error instanceof Error ? error.message : 'Could not prepare the combined packet.')
     } finally { outputLocked.current = false; setOutput(null) }
   }
-  const sharePacket = async (kind: 'customer' | 'poshakh' | 'all') => {
+  const sharePacket = async (kind: 'customer' | 'poshakh' | 'tailor' | 'all') => {
     if (outputLocked.current) return
     outputLocked.current = true; setOutput('packet'); setOutputError(''); setOutputMessage('')
     try {
@@ -269,7 +271,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
     const label = copy === 'tailor' ? 'Tailor' : copy === 'customer' ? 'Customer' : 'Poshakh'
     return mergePdfFiles(parts, `${label} - ${garment.type || 'Garment'} job ${index + 1} - ${order.customerName || 'Customer'} - ${order.orderNumber}.pdf`.replace(/[\\/:*?"<>|]+/g, ' '))
   }
-  const runPacket = async (kind: string, build: () => Promise<File>, mode: 'download' | 'share') => {
+  const runPacket = async (kind: string, build: () => Promise<File>, mode: 'download' | 'share' | 'canon') => {
     if (outputLocked.current) return
     outputLocked.current = true; setOutput('packet'); setOutputError(''); setOutputMessage('')
     try {
@@ -282,18 +284,40 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
       setPacketFile({ file, signature, kind })
       if (mode === 'share') {
         if (!navigator.share || !navigator.canShare?.({ files: [file] })) throw new Error('This browser cannot share PDF files. Download the PDF and attach it manually.')
-        setOutputMessage(`${file.name} ready. Tap the same Share button again to choose WhatsApp/Canon PRINT.`)
+        setOutputMessage(`${file.name} ready. Tap Share PDF again to choose WhatsApp/Canon PRINT.`)
+      } else if (mode === 'canon') {
+        const url = URL.createObjectURL(file)
+        const opened = window.open(url, '_blank')
+        if (!opened) throw new Error('PDF could not open. Allow pop-ups, or use Download PDF then Canon PRINT > Document Print.')
+        setTimeout(() => URL.revokeObjectURL(url), 300_000)
+        setOutputMessage('PDF opened. In Safari tap Share and choose PRINT (More/Edit Actions to enable PRINT if hidden). If PRINT does not appear, Save to Files, then Canon PRINT > Document Print. A4 landscape, Fit entire page, print all pages.')
       } else {
         const url = URL.createObjectURL(file)
         const link = document.createElement('a'); link.href = url; link.download = file.name
         document.body.appendChild(link); link.click(); link.remove()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
-        setOutputMessage(`${file.name} downloaded. Open it in Files/Canon PRINT to print all pages, or tap Share to send it.`)
+        setOutputMessage(`${file.name} downloaded. Open it in Files/Canon PRINT to print all pages, or tap Share PDF to send it.`)
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') setOutputMessage('Sharing cancelled.')
       else setOutputError(error instanceof Error ? error.message : 'Could not prepare the PDF.')
     } finally { outputLocked.current = false; setOutput(null) }
+  }
+
+  const jobSummary = jobPaymentSummary(order.jobPaymentAllocations?.length ? order : savedBill)
+  const selectedGarment = jobChoice === 'all' ? null : drawings[jobChoice]
+  const copyLabel = copyChoice === 'all' ? 'All copies' : copyChoice === 'customer' ? 'Customer' : copyChoice === 'poshakh' ? 'Poshakh' : 'Tailor'
+  const buildSelected = async (): Promise<File> => {
+    if (jobChoice === 'all' || !selectedGarment) return buildPacket(copyChoice)
+    if (copyChoice !== 'all') return buildJobPacket(selectedGarment, jobChoice, copyChoice)
+    const parts = [await buildJobPacket(selectedGarment, jobChoice, 'customer'), await buildJobPacket(selectedGarment, jobChoice, 'poshakh'), await buildJobPacket(selectedGarment, jobChoice, 'tailor')]
+    return mergePdfFiles(parts, `All copies - ${selectedGarment.type || 'Garment'} job ${jobChoice + 1} - ${order.customerName || 'Customer'} - ${order.orderNumber}.pdf`.replace(/[\\/:*?"<>|]+/g, ' '))
+  }
+  const selectedKind = `${copyChoice}-${jobChoice === 'all' ? 'all-jobs' : `job-${jobChoice}`}`
+  const openPreview = () => {
+    const index = jobChoice === 'all' ? 0 : jobChoice
+    setDrawingIndex(index)
+    setDrawingCopy(copyChoice === 'all' ? 'customer' : copyChoice)
   }
   return createPortal(
     <div className="offline-bill-overlay" role="dialog" aria-modal="true" aria-label={`Bill ${order.orderNumber}`}>
@@ -313,6 +337,19 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         .offline-bill-drawings select { min-height: 44px; margin-left: 8px; padding: 8px; max-width: 100%; background: #0a241b; border: 1px solid #719083; border-radius: 8px; color: #faf7ef; }
         .offline-bill-drawings-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         .offline-bill-actions .offline-bill-drawings button:first-child { background: transparent; border-color: #719083; color: #faf7ef; }
+
+        .offline-bill-drawings h3 { margin: 16px 0 8px; font-size: 15px; }
+        .offline-bill-drawings h3:first-of-type { margin-top: 4px; }
+        .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+        .choice-grid button, .job-card { min-height: 52px; text-align: left; border-radius: 12px !important; font-size: 15px !important; }
+        .choice-grid button[aria-pressed="true"], .job-card[aria-pressed="true"] { background: #d5e7a0 !important; color: #163d2d !important; font-weight: 700; border-color: #d5e7a0 !important; }
+        .job-card { width: 100%; margin-bottom: 8px; line-height: 1.45; }
+        .job-card small { display: block; opacity: .8; font-size: 12px; }
+        .action-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+        .action-grid button { min-height: 52px; font-size: 15px !important; border-radius: 12px !important; }
+        .action-grid .primary { background: #d5e7a0 !important; color: #163d2d !important; font-weight: 700; }
+        .sticky-summary { position: sticky; bottom: 0; margin: 14px -12px -12px; padding: 12px; background: #d5e7a0; color: #163d2d; font-weight: 700; border-radius: 0 0 12px 12px; font-size: 14px; }
+        @media (max-width: 420px) { .choice-grid, .action-grid { grid-template-columns: 1fr 1fr; } }
         .offline-bill-paper { max-width: 640px; margin: 0 auto; background: #faf8f1; padding: 36px; border-top: 5px solid #18553d; box-shadow: 0 20px 70px #0005; }
         .offline-bill-paper p, .offline-bill-paper h2, .offline-bill-paper dl, .offline-bill-paper dd { margin: 0; }
         .offline-bill-brand { text-align: center; padding-bottom: 24px; border-bottom: 1px solid #becbbd; }
@@ -394,30 +431,34 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
             <span><strong>{bill.orderNumber}</strong> · {bill.billKind === 'tailoring' ? 'Tailoring' : 'Products'}{bill.orderDate ? ` · ${bill.orderDate}` : ''} · {money(Number(bill.totalBill ?? bill.totalAmount ?? 0))}<br /><span style={{ fontSize: 12 }}>{bill.customerName}</span></span>
           </label>)}
         </section>}
-        {(drawings.length > 0 || order.billKind === 'tailoring') && <section className="offline-bill-drawings" aria-label="Drawing copies">
-          <p><strong>Drawing copies</strong> · One garment, or one combined packet with the bill + every tailoring job</p>
+        {(drawings.length > 0 || order.billKind === 'tailoring') && <section className="offline-bill-drawings" aria-label="Print or share copies">
+          <p style={{ fontSize: 17 }}><strong>Print / share copies</strong></p>
           {drawings.length ? <>
-            {drawings.length > 1 && <label>Garment <select aria-label="Drawing garment" value={drawingIndex} onChange={event => setDrawingIndex(Number(event.target.value))}>{drawings.map((garment, index) => <option key={garment.id || index} value={index}>{garment.type || 'Garment'} · {index + 1}</option>)}</select></label>}
-            <div className="offline-bill-drawings-buttons">{(['customer', 'poshakh', 'tailor'] as const).map(copy => <button key={copy} type="button" disabled={output !== null} onClick={() => setDrawingCopy(copy)}>{copy === 'poshakh' ? 'Poshakh' : copy === 'tailor' ? 'Tailor' : 'Customer'} copy</button>)}</div>
-            <div className="offline-bill-drawings-buttons" style={{ marginTop: 10 }}>
-              <button type="button" disabled={output !== null} onClick={() => void downloadPacket('customer')}>{output === 'packet' ? 'Preparing packet…' : 'Download Customer packet PDF'}</button>
-              <button type="button" disabled={output !== null} onClick={() => void downloadPacket('poshakh')}>Download Poshakh packet PDF</button>
-              <button type="button" disabled={output !== null} onClick={() => void downloadPacket('all')}>Download All copies PDF</button>
-              <button type="button" disabled={output !== null} onClick={() => void sharePacket('customer')}>Share Customer packet</button>
-              <button type="button" disabled={output !== null} onClick={() => void sharePacket('poshakh')}>Share Poshakh packet</button>
+            <h3>1 · Who is this copy for?</h3>
+            <div className="choice-grid">
+              {([['customer','Customer'],['poshakh','Poshakh'],['tailor','Tailor'],['all','All copies']] as const).map(([value,label]) =>
+                <button key={value} type="button" aria-pressed={copyChoice === value} disabled={output !== null} onClick={() => setCopyChoice(value)}>{label}</button>)}
             </div>
-            <p style={{ margin: '14px 0 8px' }}><strong>Separate PDF per tailoring job</strong> · send/print each garment independently</p>
-            {drawings.map((garment, index) => <div key={garment.id || index} style={{ marginBottom: 10 }}>
-              <p style={{ margin: '0 0 6px' }}>{index + 1}. {garment.type || 'Garment'} · {order.orderNumber}</p>
-              <div className="offline-bill-drawings-buttons">
-                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-customer`, () => buildJobPacket(garment, index, 'customer'), 'download')}>Download Customer PDF · {garment.type || 'Garment'}</button>
-                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-customer`, () => buildJobPacket(garment, index, 'customer'), 'share')}>Share Customer PDF · {garment.type || 'Garment'}</button>
-                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-poshakh`, () => buildJobPacket(garment, index, 'poshakh'), 'download')}>Download Poshakh PDF · {garment.type || 'Garment'}</button>
-                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-poshakh`, () => buildJobPacket(garment, index, 'poshakh'), 'share')}>Share Poshakh PDF · {garment.type || 'Garment'}</button>
-                <button type="button" disabled={output !== null} onClick={() => void runPacket(`job-${index}-tailor`, () => buildJobPacket(garment, index, 'tailor'), 'download')}>Download Tailor PDF · {garment.type || 'Garment'}</button>
-              </div>
-            </div>)}
-            <p style={{ margin: '8px 0 0' }}>Packet order: product/tailoring bill first, then every tailoring job (design, instructions, fabric photos, measurements). Internal notes never print. Tailor copies omit price fields.</p>
+            <h3>2 · Which jobs?</h3>
+            <button type="button" className="job-card" aria-pressed={jobChoice === 'all'} disabled={output !== null} onClick={() => setJobChoice('all')}>
+              All jobs — one combined packet<small>Bill first, then every tailoring job · {order.orderNumber}</small>
+            </button>
+            {drawings.map((garment, index) => {
+              const bucket = garment.id ? jobSummary.buckets.find(entry => entry.jobId === garment.id) : undefined
+              const jobBalance = bucket ? bucket.balance : Math.max(0, Number(garment.serviceCharge || 0) + Number(garment.addonCharges || 0))
+              return <button key={garment.id || index} type="button" className="job-card" aria-pressed={jobChoice === index} disabled={output !== null} onClick={() => setJobChoice(index)}>
+                {index + 1}. {garment.type || 'Garment'}<small>{order.orderNumber} · {(garment as { tailoringStage?: string }).tailoringStage || garment.status || 'Pending'} · Balance {money(jobBalance)}</small>
+              </button>
+            })}
+            <h3>3 · What do you want to do?</h3>
+            <div className="action-grid">
+              <button type="button" className="primary" disabled={output !== null} onClick={() => void runPacket(selectedKind, buildSelected, 'download')}>{output === 'packet' ? 'Preparing PDF…' : 'Download PDF'}</button>
+              <button type="button" disabled={output !== null} onClick={() => void runPacket(selectedKind, buildSelected, 'share')}>Share PDF</button>
+              <button type="button" disabled={output !== null} onClick={() => void runPacket(selectedKind, buildSelected, 'canon')}>Open PDF for Canon PRINT</button>
+              <button type="button" disabled={output !== null} onClick={openPreview}>Print preview</button>
+            </div>
+            <p style={{ margin: '10px 0 0', opacity: .85 }}>Internal notes never print. Tailor copies omit prices. One job = only that job’s bill and balance.</p>
+            <div className="sticky-summary">Selected: {copyLabel} copy · {jobChoice === 'all' ? 'All jobs combined' : `${jobChoice + 1}. ${selectedGarment?.type || 'Garment'} only`}</div>
           </> : <p>No saved drawing or garment instructions for this order yet.</p>}
         </section>}
         <p className="offline-bill-output-message" style={{ textAlign: 'center', opacity: .85 }}>Scroll down to see the full bill ↓</p>
