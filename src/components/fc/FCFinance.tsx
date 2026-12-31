@@ -162,7 +162,7 @@ function SummarySection({ analytics, expenses = [] }: any) {
                 <p className="text-4xl font-bold text-white mb-4">₹{(curMonth?.revenue || 0).toLocaleString('en-IN')}</p>
                 <div className="flex gap-6">
                     <div>
-                        <p className="text-emerald-100 text-[10px] mb-0.5">Collected</p>
+                        <p className="text-emerald-100 text-[10px] mb-0.5">Collected in {curMonth?.label} · all orders, incl. older</p>
                         <p className="text-white font-bold text-sm">₹{(curMonth?.collected || 0).toLocaleString('en-IN')}</p>
                     </div>
                     <div>

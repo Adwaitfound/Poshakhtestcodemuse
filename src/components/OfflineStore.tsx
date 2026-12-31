@@ -835,6 +835,7 @@ function ActiveOfflineStore({ userProfile, onExit, onOpenReadymades }: OfflineSt
               onGoToFinance={() => setActiveTab('finance')}
               hideMoney={!access.canSeeMoney}
               hideRevenue={!access.canSeeRevenue}
+              storeLabel={offlineStoreId === 'br' ? 'Poshakh BR' : 'Poshakh FC'}
             />
           )}
           {activeTab === 'orders' && (

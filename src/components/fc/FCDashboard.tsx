@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react'
 import { orderStitchingStatus } from '@/lib/stitching-quality'
-import { collectionsForPeriod, monthDateRange, orderBusinessDate, orderCollections } from '@/lib/offline-order-dates'
+import { monthRevenueDivision } from '@/lib/offline-order-dates'
 
 const g = (o:any, ...keys:string[]) => { for (const k of keys) if (o?.[k] !== undefined && o?.[k] !== null) return o[k]; return undefined }
 
@@ -13,9 +13,10 @@ function getGarmentLabel(order: any) {
     return order.garmentType || 'Custom Order'
 }
 
-export default function FCDashboard({ orders, customers = [], onGoToOrders, onGoToFinance, onOpenOrder, hideMoney = false, hideRevenue = false }: {
+export default function FCDashboard({ orders, customers = [], onGoToOrders, onGoToFinance, onOpenOrder, hideMoney = false, hideRevenue = false, storeLabel = '' }: {
     orders: any[]
     customers?: any[]
+    storeLabel?: string
     onGoToOrders: () => void
     onGoToFinance: () => void
     onOpenOrder: (id: string) => void
@@ -31,16 +32,13 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
         const dueToday = active.filter((o: any) => o.dueDate && new Date(o.dueDate).toDateString() === today)
         const trialsToday = active.filter((o: any) => o.trialDate && new Date(o.trialDate).toDateString() === today)
         const ready = orders.filter((o: any) => o.status === 'Ready')
-        const totalBalance = active.reduce((sum: any, o: any) => sum + (parseFloat(o.balanceDue) || 0), 0)
 
-        const { start: monthStart, end: monthEnd } = monthDateRange(now)
-        const monthOrders = orders.filter((o: any) => {
-            const d = orderBusinessDate(o)
-            return o.status !== 'Cancelled' && d && d >= monthStart && d < monthEnd
-        })
-        const monthRevenue = monthOrders.reduce((sum: any, o: any) => sum + Number(o.totalBill ?? o.totalAmount ?? 0), 0)
-        const monthCollected = collectionsForPeriod(orders, monthStart, monthEnd)
-        const unknownCollections = orders.filter((o: any) => orderCollections(o).some(receipt => !receipt.receivedAt && receipt.amount !== 0)).length
+        // Revenue / collected / outstanding are three different scopes;
+        // monthRevenueDivision keeps this-month orders, older orders and
+        // cash collected during the month apart so every row reconciles.
+        const division = monthRevenueDivision(orders, now)
+        const monthLabel = new Date(`${division.start}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'long', year: 'numeric' })
+        const monthShort = new Date(`${division.start}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short' })
         const pendingPayments = orders.filter((o: any) => parseFloat(o.balanceDue) > 0 && !['Delivered', 'Cancelled'].includes(o.status))
 
         // Overdue: dueDate passed, not yet Delivered
@@ -62,7 +60,7 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
             } catch { return false }
         })
 
-        return { unknownCollections, active: active.length, dueToday: dueToday.length, trialsToday: trialsToday.length, ready: ready.length, totalBalance, monthRevenue, monthCollected, pendingPayments, overdue, needsTrialPhotos, needsQCPhotos, blockedPayment, upcomingBirthdays, trialsListToday: trialsToday, dueTodayList: dueToday }
+        return { division, monthLabel, monthShort, active: active.length, dueToday: dueToday.length, trialsToday: trialsToday.length, ready: ready.length, pendingPayments, overdue, needsTrialPhotos, needsQCPhotos, blockedPayment, upcomingBirthdays, trialsListToday: trialsToday, dueTodayList: dueToday }
     }, [orders, customers])
 
     const recentOrders = orders.filter((o: any) => o.status !== 'Cancelled').slice(0, 5)
@@ -78,24 +76,57 @@ export default function FCDashboard({ orders, customers = [], onGoToOrders, onGo
                 <StatCard label="Trials Today" value={stats.trialsToday} color={stats.trialsToday > 0 ? 'purple' : 'sky'} />
             </div>
 
-            {/* Revenue Card */}
-            {!hideMoney && !hideRevenue && <div className="bg-gradient-to-br from-emerald-700 to-emerald-800 rounded-3xl p-5 shadow-xl">
-                <p className="text-emerald-100 text-xs font-bold uppercase mb-1">This Month Revenue</p>
-                <p className="text-3xl font-bold text-white mb-4">₹{stats.monthRevenue.toLocaleString('en-IN')}</p>
-                <div className="flex justify-between text-sm">
-                    <div>
-                        <p className="text-emerald-100 text-xs mb-0.5">Collected</p>
-                        <p className="text-white font-bold">₹{stats.monthCollected.toLocaleString('en-IN')}</p>
+            {/* Revenue Card — division: this-month orders vs older orders vs cash collected in the month */}
+            {!hideMoney && !hideRevenue && (() => {
+                const d = stats.division
+                const money = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+                const Row = ({ label, value, strong = false, orange = false }: any) => (
+                    <div className="flex items-baseline justify-between gap-3 py-1">
+                        <span className={`text-xs ${strong ? 'font-bold text-white' : 'text-emerald-100'}`}>{label}</span>
+                        <span className={`shrink-0 tabular-nums ${strong ? 'text-base font-bold text-white' : 'text-sm font-semibold text-white'} ${orange && value > 0 ? '!text-orange-300' : ''}`}>{money(value)}</span>
                     </div>
-                    <div className="text-right">
-                        <p className="text-emerald-100 text-xs mb-0.5">Outstanding</p>
-                        <p className={`font-bold ${stats.totalBalance > 0 ? 'text-orange-300' : 'text-white'}`}>
-                            ₹{stats.totalBalance.toLocaleString('en-IN')}
-                        </p>
+                )
+                return (
+                <div className="bg-gradient-to-br from-emerald-700 to-emerald-800 rounded-3xl p-5 shadow-xl">
+                    <p className="text-emerald-100 text-xs font-bold uppercase mb-1">{stats.monthLabel} revenue{storeLabel ? ` · ${storeLabel}` : ''}</p>
+                    <p className="text-3xl font-bold text-white">{money(d.currentRevenue)}</p>
+                    <p className="text-emerald-100 text-xs mb-3">Orders taken in {stats.monthShort} · {d.currentOrderCount} bill{d.currentOrderCount === 1 ? '' : 's'} (cancelled excluded)</p>
+
+                    <div className="rounded-2xl bg-emerald-950/30 px-3 py-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-200">{stats.monthShort} orders — where the revenue stands</p>
+                        <Row label={`Paid so far against ${stats.monthShort} orders`} value={d.paidAgainstCurrent} />
+                        <Row label={`Outstanding on ${stats.monthShort} orders`} value={d.outstandingCurrent} orange />
+                        {d.overpaidCurrent > 0 && <Row label="Overpaid on these orders (refund/adjust due)" value={d.overpaidCurrent} />}
                     </div>
+
+                    <div className="mt-2 rounded-2xl bg-emerald-950/30 px-3 py-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-200">Collected in {stats.monthShort} — cash by receipt date</p>
+                        <Row label={`From ${stats.monthShort} orders`} value={d.collectedInMonthFromCurrent} />
+                        <Row label="From last month & older orders" value={d.collectedInMonthFromOlder} />
+                        {d.collectedInMonthFromOther !== 0 && <Row label="Other (future-dated / cancelled refunds)" value={d.collectedInMonthFromOther} />}
+                        <div className="border-t border-emerald-100/20">
+                            <Row label={`Total collected in ${stats.monthShort}`} value={d.totalCollectedInMonth} strong />
+                        </div>
+                    </div>
+
+                    <div className="mt-2 rounded-2xl bg-emerald-950/30 px-3 py-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-200">Outstanding — still to collect</p>
+                        <Row label={`On ${stats.monthShort} orders`} value={d.outstandingCurrent} orange />
+                        <Row label="On last month & older orders" value={d.outstandingOlder} orange />
+                        {d.otherOutstanding > 0 && <Row label="On future-dated / undated orders" value={d.otherOutstanding} orange />}
+                        <div className="border-t border-emerald-100/20">
+                            <Row label="Total outstanding (all orders)" value={d.totalOutstanding} strong orange />
+                        </div>
+                    </div>
+
+                    <p className="mt-3 text-[11px] leading-relaxed text-emerald-100/90">
+                        Check: {stats.monthShort} revenue = paid so far + outstanding on {stats.monthShort} orders.
+                        Collected in {stats.monthShort} also includes money received for older orders, so it will not match {stats.monthShort} revenue on its own.
+                        {d.unknownCollectionCount > 0 && ` ${d.unknownCollectionCount} historical bill(s) have payments without a verified receipt date (${money(d.unknownCollectionAmount)}): counted in paid so far, excluded from collected-in-${stats.monthShort}.`}
+                    </p>
                 </div>
-            </div>}
-            {!hideMoney && !hideRevenue && stats.unknownCollections > 0 && <p role="status" className="rounded-xl border border-amber-800 p-3 text-xs text-amber-200">{stats.unknownCollections} historical bill(s) have unverified payment dates. Those payments are excluded from monthly collections.</p>}
+                )
+            })()}
 
             {/* 🚨 Pending Actions */}
             {alertCount > 0 && (
