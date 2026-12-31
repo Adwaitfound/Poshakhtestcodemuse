@@ -139,6 +139,8 @@ export function openDrawingPrintView(options: {
     .details { overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap }
     .details h2 { font-size: 10pt; margin: 3mm 0 1mm }
     .details p { margin: 0; font-size: 9pt }
+    .details .instructions { font-size: 10.5pt; font-weight: 700; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
+    .thermal .details .instructions { font-size: 8.5pt }
     .fabrics { display: flex; flex-wrap: wrap; gap: 2mm }
     figure { margin: 0; width: 22mm; font-size: 7pt }
     figure img { width: 22mm; height: 18mm; object-fit: contain }
@@ -332,7 +334,8 @@ export function openDrawingPrintView(options: {
     }
   }
   const photoRefs = referenceGroups.reduce((total, group) => total + group.list.length, 0)
-  const instructions = [make('h2', '', 'Instructions'), make('p', '', details?.instructions || 'None')]
+  const instructionParagraph = make('p', 'instructions', details?.instructions?.trim() || 'None')
+  const instructions = [make('h2', '', 'Garment instructions'), instructionParagraph]
   const work = make('div', 'work'), text = make('div', 'work-text'), photo = make('div', 'work-photo')
   factList.remove(); text.append(factList, ...instructions)
   if (copy !== 'tailor') text.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
@@ -377,6 +380,7 @@ export function openDrawingPrintView(options: {
   let detailsContinued = false
   if (overflows(info)) {
     detailsContinued = true
+    instructionParagraph.textContent = 'See Garment instructions on the next page.'
     const addDetailSheet = () => {
       const detailSheet = createSheet(true)
       detailSheet.className += ' detail-continuation'
@@ -386,10 +390,19 @@ export function openDrawingPrintView(options: {
       footer(detailSheet, 'WORK DETAILS · CONTINUED')
       return panel
     }
-    const instructionText = details?.instructions || 'None'
-    const chunkSize = format === 'thermal' ? 650 : format === 'portrait' ? 2000 : 1500
+    const instructionText = details?.instructions?.trim() || 'None'
+    const chunkSize = format === 'thermal' ? 420 : format === 'portrait' ? 1100 : 800
     const chunks: string[] = []
-    for (let index = 0; index < instructionText.length; index += chunkSize) chunks.push(instructionText.slice(index, index + chunkSize))
+    for (const line of instructionText.split('\n')) {
+      let rest = line
+      while (rest.length > chunkSize) {
+        const cut = Math.max(rest.lastIndexOf(' ', chunkSize), Math.floor(chunkSize * 0.6))
+        chunks.push(rest.slice(0, cut).trim())
+        rest = rest.slice(cut).trim()
+      }
+      if (chunks.length && chunks[chunks.length - 1].length + rest.length + 1 <= chunkSize) chunks[chunks.length - 1] += `\n${rest}`
+      else chunks.push(rest)
+    }
     if (!chunks.length) chunks.push('None')
     chunks.forEach((chunk, index) => {
       const panel = addDetailSheet()
@@ -398,7 +411,7 @@ export function openDrawingPrintView(options: {
         for (const [label, value] of facts) list.append(make('dt', '', label), make('dd', '', value))
         panel.append(list)
       }
-      panel.append(make('h2', '', index === 0 ? 'Instructions' : 'Instructions · continued'), make('p', '', chunk))
+      panel.append(make('h2', '', index === 0 ? 'Garment instructions' : 'Garment instructions · continued'), make('p', 'instructions', chunk))
       if (copy !== 'tailor' && index === 0) panel.append(make('h2', '', 'Garment charges'), make('p', '', money(details?.garmentCharge)))
     })
     const perPage = format === 'thermal' ? 2 : 4

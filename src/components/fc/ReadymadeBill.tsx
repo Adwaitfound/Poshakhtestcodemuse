@@ -309,7 +309,7 @@ export default function ReadymadeBill({ order: savedBill, onClose }: { order: Of
         <p className="offline-bill-payment">Payment method: {order.paymentMode || 'Not recorded'}</p>
         {(order.paymentReceipts || []).filter(receipt => receipt.amount > 0).length > 1 && (order.paymentReceipts || []).filter(receipt => receipt.amount > 0).map((receipt, index) =>
           <p className="offline-bill-payment" key={index}>{receipt.paymentMode || 'Unclassified'}: {money(receipt.amount)}</p>)}
-        {order.notes && <div className="offline-bill-notes"><p className="offline-bill-eyebrow">A little note</p><p>{order.notes}</p></div>}
+        {/* Order/bill notes are internal staff notes. They must not print or share on customer, tailor or Poshakh copies; garment instructions print on the drawing copies. */}
         <footer className="offline-bill-footer">
           <p className="offline-bill-footer-title">Thank you for choosing Poshakh.</p>
           <p className="offline-bill-footer-copy">Keep this receipt for your records.</p>
