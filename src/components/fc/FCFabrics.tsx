@@ -664,7 +664,7 @@ function FCFabricsContent({ fabrics, onlineOutfits = [], onlineFabrics = [], cus
                     <button type="button" disabled={!addGroupId || !!groupError} onClick={() => { setAddChoice(false); setColourEditor({ groupId: addGroupId }) }} className="rounded-lg bg-violet-700 px-3 py-2 disabled:opacity-40">Add variation to selected group</button>
                     <button type="button" onClick={() => setAddChoice(false)} className="ml-2 rounded-lg border border-emerald-700 px-3 py-2">Cancel</button>
                 </section></div>}
-                {colourEditor && <ColourGroupEditor canCreateTypes={canManage} canManagePurchase={isAdmin} storeId={storeId} groupId={colourEditor.groupId} initialDraft={colourEditor.initialDraft} fabrics={fabrics} onClose={saved => {
+                {colourEditor && <ColourGroupEditor key={colourEditor.groupId || (colourEditor.initialDraft ? 'draft-variation' : 'new-group')} canCreateTypes={canManage} canManagePurchase={isAdmin} storeId={storeId} groupId={colourEditor.groupId} initialDraft={colourEditor.initialDraft} fabrics={fabrics} onClose={saved => {
                     if (colourEditor.initialDraft) {
                         if (saved) { setForm(emptyFab); setImgFile(null); setImgPreview(null); setFormInvoice(null) }
                         else setShowForm(true)

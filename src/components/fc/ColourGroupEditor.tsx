@@ -1,5 +1,5 @@
 'use client'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createUuid } from '@/lib/create-uuid'
 import { compressImage } from '@/lib/utils'
 import { colourStockTotals, commonProductNames, matchesProductName, suggestedVariationName, validVariationPhoto, variationQuantity, type ColourStockItem, type OfflineStockGroup, type VariationDraft } from '@/lib/offline-colour-stock'
@@ -54,8 +54,15 @@ export default function ColourGroupEditor({ storeId, groupId, initialDraft, fabr
   const [invoiceId, setInvoiceId] = useState(initialDraft?.receipt.invoiceId || '')
   const [unitCost, setUnitCost] = useState(initialDraft?.receipt.unitCost || '')
   const [ready, setReady] = useState(false)
+  // Snapshot the stock list as it was when the editor opened. Returning from
+  // the camera (or a background stock refresh) passes a new `fabrics` array;
+  // that must never reload the group and wipe typed variation text/photos.
+  const initialFabricsRef = useRef(fabrics)
+  const loadedForRef = useRef<string | null>(null)
 
   useEffect(() => {
+    const loadKey = `${storeId}:${groupId || 'new'}`
+    if (loadedForRef.current === loadKey) return
     let active = true
     async function load() {
       try {
@@ -71,10 +78,11 @@ export default function ColourGroupEditor({ storeId, groupId, initialDraft, fabr
           setName(group.name); setPrice(String(group.selling_price)); setNotes(group.notes); setImage(group.image_url); setVersion(group.version)
           setInvoiceId(group.purchase_invoice_id || '')
           setUnitCost(group.purchase_unit_cost == null ? '' : String(group.purchase_unit_cost))
-          setMembers([...fabrics.filter(item => item.stockGroupId === groupId).map(item => ({
+          setMembers([...initialFabricsRef.current.filter(item => item.stockGroupId === groupId).map(item => ({
             id: item.id, colourName: item.colourName || '', price: item.colourPriceOverride == null ? '' : String(item.colourPriceOverride), isNew: false,
           })), ...(draftMember ? [draftMember] : [])])
         } else if (draftMember) setMembers([draftMember])
+        loadedForRef.current = loadKey
         setReady(true)
         setLoading(false)
       } catch (failure) {
@@ -83,7 +91,12 @@ export default function ColourGroupEditor({ storeId, groupId, initialDraft, fabr
     }
     void load()
     return () => { active = false }
-  }, [storeId, groupId, fabrics, draftMember])
+    // Load once per store/group only. `fabrics` and `draftMember` are read
+    // from the opening snapshot above; depending on them here reset the form
+    // (typed variation name/price/photo) on every background stock refresh,
+    // including the refresh triggered by returning from the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeId, groupId])
 
   const fabric = category === 'Fabric'
   const available = fabrics.filter(item => (item.itemType || 'Fabric') === category && (!item.stockGroupId || item.stockGroupId === groupId)
@@ -110,6 +123,10 @@ export default function ColourGroupEditor({ storeId, groupId, initialDraft, fabr
     setChecked([]); setSelected('')
   }
   const change = (index: number, patch: Partial<Member>) => setMembers(previous => previous.map((member, n) => n === index ? { ...member, ...patch } : member))
+  // Async updates (camera/gallery photo compression) target the variation by
+  // id, not list position, so the photo lands on the right variation even if
+  // the list changes while the photo is being processed.
+  const changeById = (memberId: string, patch: Partial<Member>) => setMembers(previous => previous.map(member => member.id === memberId ? { ...member, ...patch } : member))
   const validate = () => {
     if (!ready) throw new Error('Product groups could not be loaded. Close and retry after checking setup.')
     if (!name.trim() || name.trim().length > 120 || !Number.isFinite(Number(price)) || Number(price) <= 0) throw new Error('Enter a product name and positive default selling price')
@@ -227,16 +244,17 @@ export default function ColourGroupEditor({ storeId, groupId, initialDraft, fabr
                   const file = event.target.files?.[0]
                   event.target.value = ''
                   if (!file) return
+                  const memberId = member.id
                   setBusy(true); setError('')
                   try {
                     const photo = await compressImage(file)
                     if (!validVariationPhoto(photo)) throw new Error('This photo is too large; choose a smaller image')
-                    change(index, { imageUrl: photo })
+                    changeById(memberId, { imageUrl: photo })
                   } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not load variation photo') }
                   finally { setBusy(false) }
                 }} />
               </label>)}
-              {(member.imageUrl ?? fabrics.find(item => item.id === member.id)?.imageUrl) && <button type="button" aria-label={`Remove variation ${index + 1} photo`} onClick={() => change(index, { imageUrl: '' })} className="text-xs text-red-200">Remove photo</button>}
+              {(member.imageUrl ?? fabrics.find(item => item.id === member.id)?.imageUrl) && <button type="button" aria-label={`Remove variation ${index + 1} photo`} onClick={() => changeById(member.id, { imageUrl: '' })} className="text-xs text-red-200">Remove photo</button>}
             </div>
             <p className="text-xs text-emerald-200">{member.isNew ? 'New variation' : fabrics.find(item => item.id === member.id)?.name || 'Saved variation'}</p>
             <div className="flex flex-wrap items-end gap-2">
