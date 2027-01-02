@@ -38,6 +38,7 @@ const tailorMeasurementOrder = [
   'shoulder',
   'armhole',
   'sleeve length',
+  'upper arm',
   'sleeve round',
   'tuck point',
 ]

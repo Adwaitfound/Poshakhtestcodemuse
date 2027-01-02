@@ -2,10 +2,11 @@ type GarmentSketchProps = { type: string }
 
 export default function GarmentSketch({ type }: GarmentSketchProps) {
   const name = type.toLowerCase().replace(/[_-]/g, ' ')
-  const isSet = /set|pajama|salwar|with trousers|suit/.test(name)
-  const isPants = !isSet && /pant|trouser/.test(name)
+  const isSet = /set|pajama|salwar|with trousers|with palazzo|with chudidar|with farsi|with patiala|with bottom|suit/.test(name)
+  const isPalazzo = /palazzo/.test(name)
+  const isPants = !isSet && /pant|trouser|palazzo/.test(name)
   const isBlouse = /blouse/.test(name)
-  const isDress = /dress|lehenga/.test(name)
+  const isDress = /dress|lehenga|anarkali/.test(name)
   const isJacket = /jacket|blazer|waistcoat|suit/.test(name)
   const isShort = isBlouse || /shirt/.test(name) || isJacket
   const hem = isShort ? 112 : 160
@@ -14,12 +15,12 @@ export default function GarmentSketch({ type }: GarmentSketchProps) {
     <svg viewBox="0 0 160 210" role="img" aria-label={`${type} sketch`} className="h-full w-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
       {isPants ? (
         <>
-          <path d="M48 26 H112 L120 180 H91 L80 78 L69 180 H40 Z" fill="currentColor" fillOpacity=".06" />
+          <path d={isPalazzo ? "M48 26 H112 L128 180 H91 L80 78 L69 180 H32 Z" : "M48 26 H112 L120 180 H91 L80 78 L69 180 H40 Z"} fill="currentColor" fillOpacity=".06" />
           <path d="M48 36 H112 M80 26 V65 M50 44 L62 58 M110 44 L98 58" />
         </>
       ) : (
         <>
-          {isSet && <path d="M55 145 H105 L112 198 H87 L80 168 L73 198 H48 Z" fill="currentColor" fillOpacity=".06" />}
+          {isSet && <path d={isPalazzo ? "M55 145 H105 L118 198 H87 L80 168 L73 198 H42 Z" : "M55 145 H105 L112 198 H87 L80 168 L73 198 H48 Z"} fill="currentColor" fillOpacity=".06" />}
           <path d={top} fill="currentColor" fillOpacity=".06" />
           <path d="M67 20 Q80 50 93 20 M80 37 V65 M76 49 H84 M76 58 H84" />
           <path d={`M${isDress ? 32 : 50} ${hem - 7} H${isDress ? 128 : 110}`} />

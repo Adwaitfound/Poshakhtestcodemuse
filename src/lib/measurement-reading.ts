@@ -12,6 +12,8 @@ const aliases: Record<string, string> = {
   'neck depth f': 'Neck Depth (F)', 'neck depth b': 'Neck Depth (B)',
   'trouser length': 'Trouser Length', 'trouser waist': 'Trouser Waist',
   'salwar length': 'Salwar Length', 'salwar bottom': 'Salwar Bottom',
+  'upper arm': 'Upper Arm', 'palazzo length': 'Palazzo Length', 'palazzo waist': 'Palazzo Waist',
+  'palazzo hip': 'Palazzo Hip', 'palazzo bottom': 'Palazzo Bottom', 'anarkali length': 'Anarkali Length',
 }
 
 export function measurementSuggestions(text: string, fields: readonly string[]): MeasurementSuggestion[] {

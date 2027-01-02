@@ -38,6 +38,10 @@ export function garmentOutline(type: string): { label: string; strokes: BookStro
     [[330,110],[670,110],[710,300],[760,530],[650,850],[545,850],[500,495],[455,850],[350,850],[240,530],[290,300],[330,110]],
     [[350,850],[455,850]], [[545,850],[650,850]],
   ]
+  const palazzo: BookPoint[][] = [
+    [[330,110],[670,110],[700,430],[770,885],[545,885],[500,470],[455,885],[230,885],[300,430],[330,110]],
+    [[330,150],[670,150]], [[230,885],[455,885]], [[545,885],[770,885]],
+  ]
   const skirt: BookPoint[][] = [
     [[380,150],[620,150],[635,260],[760,850],[240,850],[365,260],[380,150]],
     [[365,260],[635,260]],
@@ -45,17 +49,19 @@ export function garmentOutline(type: string): { label: string; strokes: BookStro
   const isSet = /(?:\bset\b|kurta with|\bsuit\b)/.test(name)
   let label: string, paths: BookPoint[][]
   if (isSet) {
-    const bottom = /salwar/.test(name) ? salwar : /chudidar|churidar/.test(name) ? chudidar : trousers
+    const bottom = /palazzo/.test(name) ? palazzo : /salwar/.test(name) ? salwar : /chudidar|churidar/.test(name) ? chudidar : trousers
     const fit = (path: BookPoint[], offset: number): BookPoint[] => path.map(([x, y]) => [Math.round(x * 0.45 + offset), y])
     paths = [...top.map(path => fit(path, 30)), ...bottom.map(path => fit(path, 510))]
-    label = /salwar/.test(name) ? 'Kurta and salwar' : /chudidar|churidar/.test(name) ? 'Kurta and chudidar' : 'Top and trousers'
+    label = /palazzo/.test(name) ? 'Kurta and palazzo' : /salwar/.test(name) ? 'Kurta and salwar' : /chudidar|churidar/.test(name) ? 'Kurta and chudidar' : 'Top and trousers'
   } else if (/blouse/.test(name)) { label = 'Blouse'; paths = blouse }
   else if (/skirt|lehenga/.test(name)) { label = 'Skirt'; paths = skirt }
+  else if (/palazzo/.test(name)) { label = 'Palazzo bottoms'; paths = palazzo }
+  else if (/anarkali/.test(name)) { label = 'Anarkali'; paths = dress }
   else if (/salwar/.test(name)) { label = 'Salwar'; paths = salwar }
   else if (/chudidar|churidar/.test(name)) { label = 'Chudidar'; paths = chudidar }
   else if (/trouser|pants?|pajama/.test(name)) { label = 'Trousers'; paths = trousers }
   else if (/dress|gown/.test(name)) { label = 'Dress'; paths = dress }
-  else if (/kurta|kurti|shirt|top|tunic|sherwani|jacket|blazer/.test(name)) { label = 'Top'; paths = top }
+  else if (/kurta|kurti|angarkha|shirt|top|tunic|sherwani|jacket|blazer/.test(name)) { label = 'Top'; paths = top }
   else { label = 'Generic garment'; paths = top }
   return { label, strokes: paths.map(points => ({ color: '#64748b', width: 3, points })) }
 }

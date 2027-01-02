@@ -1,9 +1,19 @@
 export const GARMENT_MEASUREMENTS: Record<string, string[]> = {
-  Blouse: ['Bust', 'Waist', 'Shoulder', 'Sleeve Length', 'Blouse Length', 'Neck Depth (F)', 'Neck Depth (B)'],
-  Kurta: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length'],
-  'Kurta Set (Salwar)': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Salwar Length', 'Salwar Bottom'],
-  'Kurta with Trousers': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Trouser Length', 'Trouser Waist'],
-  Dress: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Dress Length'],
+  Blouse: ['Bust', 'Waist', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Blouse Length', 'Neck Depth (F)', 'Neck Depth (B)'],
+  Kurta: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length'],
+  'Kurta Set (Salwar)': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Salwar Length', 'Salwar Bottom'],
+  'Kurta with Trousers': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Trouser Length', 'Trouser Waist'],
+  Dress: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Dress Length'],
+  Anarkali: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Anarkali Length', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Anarkali with Bottom': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Anarkali Length', 'Bottom Length', 'Neck Depth (F)', 'Neck Depth (B)'],
+  Angarkha: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Angarkha Length', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Angarkha with Bottom': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Angarkha Length', 'Bottom Length', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Kurta with Palazzo': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Palazzo Length', 'Palazzo Waist', 'Palazzo Hip', 'Palazzo Bottom', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Kurta with Salwar': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Salwar Length', 'Salwar Waist', 'Salwar Hip', 'Salwar Bottom', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Kurta with Chudidar': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Chudidar Length', 'Chudidar Waist', 'Chudidar Hip', 'Chudidar Bottom', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Kurta with Farsi': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Farsi Length', 'Farsi Waist', 'Farsi Hip', 'Farsi Bottom', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Kurta with Patiala': ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Upper Arm', 'Kurta Length', 'Patiala Length', 'Patiala Waist', 'Patiala Hip', 'Patiala Bottom', 'Neck Depth (F)', 'Neck Depth (B)'],
+  'Palazzo Bottoms': ['Palazzo Length', 'Palazzo Waist', 'Palazzo Hip', 'Palazzo Bottom'],
 }
 
 export function getGarmentMeasurementFields(type: string): string[] {
@@ -11,6 +21,11 @@ export function getGarmentMeasurementFields(type: string): string[] {
   const exactKey = Object.keys(GARMENT_MEASUREMENTS).find(key => key.toLowerCase() === normalized)
   if (exactKey) return GARMENT_MEASUREMENTS[exactKey]
   if (normalized.includes('blouse')) return GARMENT_MEASUREMENTS.Blouse
+  if (normalized.includes('palazzo') && !normalized.includes('kurta')) return GARMENT_MEASUREMENTS['Palazzo Bottoms']
+  if (normalized.includes('anarkali') && normalized.includes('bottom')) return GARMENT_MEASUREMENTS['Anarkali with Bottom']
+  if (normalized.includes('anarkali')) return GARMENT_MEASUREMENTS.Anarkali
+  if (normalized.includes('angarkha') && normalized.includes('bottom')) return GARMENT_MEASUREMENTS['Angarkha with Bottom']
+  if (normalized.includes('angarkha')) return GARMENT_MEASUREMENTS.Angarkha
   if (normalized.includes('pant') || normalized.includes('trouser') || normalized.includes('salwar') || normalized.includes('pajama')) {
     return ['Waist', 'Hip', 'Thigh', 'Inseam', 'Outseam', 'Bottom Opening']
   }
@@ -25,14 +40,17 @@ export function getGarmentMeasurementFields(type: string): string[] {
 
 const topMeasurements = (length: string) => [
   'Tuck Point', 'Waist Length', length, 'Upper Chest', 'Chest', 'Waist', 'Low Waist', 'Hip',
-  'Cross Front', 'Cross Back', 'Shoulder', 'Armhole', 'Sleeve Length', 'Sleeve Round', 'Slit', 'Flare',
+  'Cross Front', 'Cross Back', 'Shoulder', 'Armhole', 'Sleeve Length', 'Upper Arm', 'Sleeve Round', 'Slit', 'Flare',
 ]
 const trouserMeasurements = ['Waist', 'Trouser Length', 'Knee Length', 'Upper Thigh', 'Thigh', 'Knee Round', 'Calf', 'Bottom', 'Fork']
 const salwarMeasurements = ['Salwar Length', 'Waist', 'Hip', 'Bottom']
+const palazzoMeasurements = ['Palazzo Length', 'Palazzo Waist', 'Palazzo Hip', 'Palazzo Bottom']
+const farsiMeasurements = ['Farsi Length', 'Farsi Waist', 'Farsi Hip', 'Farsi Bottom']
+const patialaMeasurements = ['Patiala Length', 'Patiala Waist', 'Patiala Hip', 'Patiala Bottom']
 const chudidarMeasurements = ['Chudidar Length', 'Waist', 'Hip', 'Upper Thigh', 'Thigh', 'Knee Round', 'Calf', 'Bottom']
 const bottomWithTop = (fields: string[], prefix: string) => [
   ...topMeasurements('Kurta Length'),
-  ...(prefix === 'Salwar' ? ['Upper Arm', 'Neck Depth (F)', 'Neck Depth (B)'] : []),
+  ...(prefix === 'Salwar' ? ['Neck Depth (F)', 'Neck Depth (B)'] : []),
   ...fields.map(field => field.startsWith(`${prefix} `) ? field : `${prefix} ${field}`),
 ]
 
@@ -43,18 +61,19 @@ export const STITCHING_MEASUREMENTS: Record<string, string[]> = {
   Shirt: topMeasurements('Shirt Length'),
   Dress: topMeasurements('Dress Length'),
   Trousers: trouserMeasurements,
-  Blouse: ['Tuck Point', 'Front Length', 'Back Length', 'Upper Chest', 'Chest', 'Waist', 'Cross Front', 'Cross Back', 'Sleeve Length', 'Sleeve Round'],
+  Blouse: ['Tuck Point', 'Front Length', 'Back Length', 'Upper Chest', 'Chest', 'Waist', 'Cross Front', 'Cross Back', 'Shoulder', 'Armhole', 'Sleeve Length', 'Upper Arm', 'Sleeve Round'],
   Skirt: ['Skirt Length', 'Waist', 'Hip'],
   Salwar: salwarMeasurements,
+  'Palazzo Bottoms': palazzoMeasurements,
   Chudidar: chudidarMeasurements,
   'Kurta Set (Salwar)': bottomWithTop(salwarMeasurements, 'Salwar'),
   'Kurta with Trousers': bottomWithTop(trouserMeasurements, 'Trouser'),
   'Kurta Set (Chudidar)': bottomWithTop(chudidarMeasurements, 'Chudidar'),
-  'Kurta with Palazzo': bottomWithTop(['Palazzo Length', 'Waist', 'Hip', 'Bottom'], 'Palazzo'),
+  'Kurta with Palazzo': bottomWithTop(palazzoMeasurements, 'Palazzo'),
   'Kurta with Salwar': bottomWithTop(salwarMeasurements, 'Salwar'),
   'Kurta with Chudidar': bottomWithTop(chudidarMeasurements, 'Chudidar'),
-  'Kurta with Farsi': bottomWithTop(['Farsi Length', 'Waist', 'Hip', 'Bottom'], 'Farsi'),
-  'Kurta with Patiala': bottomWithTop(['Patiala Length', 'Waist', 'Hip', 'Bottom'], 'Patiala'),
+  'Kurta with Farsi': bottomWithTop(farsiMeasurements, 'Farsi'),
+  'Kurta with Patiala': bottomWithTop(patialaMeasurements, 'Patiala'),
   Anarkali: topMeasurements('Anarkali Length'),
   'Anarkali with Bottom': [...topMeasurements('Anarkali Length'), ...trouserMeasurements.map(field => `Bottom ${field}`)],
   Angarkha: topMeasurements('Angarkha Length'),
@@ -70,10 +89,17 @@ export function getStitchingPresetFields(type: string): string[] {
   if (normalized.includes('skirt')) return STITCHING_MEASUREMENTS.Skirt
   const bottom = normalized.includes('chudidar') || normalized.includes('churidar') ? 'Chudidar'
     : normalized.includes('salwar') ? 'Salwar'
-      : /pant|trouser|pajama/.test(normalized) ? 'Trouser' : null
+      : normalized.includes('palazzo') ? 'Palazzo'
+        : normalized.includes('farsi') ? 'Farsi'
+          : normalized.includes('patiala') ? 'Patiala'
+            : /pant|trouser|pajama/.test(normalized) ? 'Trouser' : null
   const set = /set|suit|kurta with/.test(normalized) && !/blazer|jacket|waistcoat/.test(normalized)
-  if (set) return bottomWithTop(bottom === 'Chudidar' ? chudidarMeasurements : bottom === 'Salwar' ? salwarMeasurements : trouserMeasurements, bottom || 'Trouser')
-  if (bottom) return bottom === 'Chudidar' ? chudidarMeasurements : bottom === 'Salwar' ? salwarMeasurements : trouserMeasurements
+  if (set) return bottomWithTop(bottom === 'Chudidar' ? chudidarMeasurements : bottom === 'Salwar' ? salwarMeasurements : bottom === 'Palazzo' ? palazzoMeasurements : bottom === 'Farsi' ? farsiMeasurements : bottom === 'Patiala' ? patialaMeasurements : trouserMeasurements, bottom || 'Trouser')
+  if (bottom) return bottom === 'Chudidar' ? chudidarMeasurements : bottom === 'Salwar' ? salwarMeasurements : bottom === 'Palazzo' ? palazzoMeasurements : bottom === 'Farsi' ? farsiMeasurements : bottom === 'Patiala' ? patialaMeasurements : trouserMeasurements
+  if (normalized.includes('anarkali') && normalized.includes('bottom')) return STITCHING_MEASUREMENTS['Anarkali with Bottom']
+  if (normalized.includes('anarkali')) return STITCHING_MEASUREMENTS.Anarkali
+  if (normalized.includes('angarkha') && normalized.includes('bottom')) return STITCHING_MEASUREMENTS['Angarkha with Bottom']
+  if (normalized.includes('angarkha')) return STITCHING_MEASUREMENTS.Angarkha
   if (normalized.includes('kurta') || normalized.includes('kurti')) return STITCHING_MEASUREMENTS.Kurta
   if (normalized.includes('shirt')) return STITCHING_MEASUREMENTS.Shirt
   if (normalized.includes('dress')) return STITCHING_MEASUREMENTS.Dress
@@ -98,7 +124,7 @@ export function stitchingMeasurementLabel(field: string): string {
     'Upper Arm': 'Upper arm', 'Neck Depth (F)': 'Front neck depth', 'Neck Depth (B)': 'Back neck depth',
   }
 
-  const prefix = ['Trouser', 'Salwar', 'Chudidar'].find(prefix => field.startsWith(`${prefix} `))
+  const prefix = ['Trouser', 'Salwar', 'Chudidar', 'Palazzo', 'Farsi', 'Patiala', 'Bottom'].find(prefix => field.startsWith(`${prefix} `))
   if (prefix && field !== `${prefix} Length`) return `${prefix} ${stitchingMeasurementLabel(field.slice(prefix.length + 1))}`
   return labels[field] || (field.endsWith('Length') ? `${field} (L)` : field)
 }
@@ -113,7 +139,7 @@ export function groupStitchingMeasurements(fields: readonly string[]): { name: s
   ]
   for (const field of Array.from(new Set(fields))) {
     const index = field.startsWith('Salwar ') ? 2 : field.startsWith('Chudidar ') ? 3
-      : /^(Trouser |Knee |Upper Thigh$|Thigh$|Calf$|Bottom$|Fork$|Inseam$|Outseam$|Bottom Opening$)/.test(field) ? 1
+      : /^(Trouser |Palazzo |Farsi |Patiala |Bottom |Knee |Upper Thigh$|Thigh$|Calf$|Bottom$|Fork$|Inseam$|Outseam$|Bottom Opening$)/.test(field) ? 1
         : /^(Front Length|Back Length|Blouse Length|Skirt Length)$/.test(field) ? 4 : 0
     groups[index].fields.push(field)
   }
