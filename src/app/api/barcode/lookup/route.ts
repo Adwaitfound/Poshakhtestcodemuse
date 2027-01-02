@@ -6,6 +6,7 @@ import { canUseTeamStore, isScopedStoreAccount } from '@/lib/team-access'
 import { barcodeValue } from '@/lib/barcode-identity'
 import { locationCode, locationName } from '@/lib/inventory-location'
 import { branchCatalogueAtUnit, loadBranchCatalogue } from '@/lib/branch-catalogue'
+import { resolveEventReferences } from '@/lib/inventory-event-reference'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -98,7 +99,7 @@ export async function GET(request: NextRequest) {
         stockId: branchStockId,
         ...(canSeeCost ? { purchase: await purchaseDetails(admin, unit, sellingPrice, catalogueCost) } : {}),
         stockSource: unit.location_type,
-        events: events || [], rackPeriods: rackPeriods || [],
+        events: await resolveEventReferences(admin, events || []), rackPeriods: rackPeriods || [],
       }, session))
     }
     if (barcode.startsWith('POSH-U-')) return reply({ error: 'Physical barcode is not registered' }, 404)

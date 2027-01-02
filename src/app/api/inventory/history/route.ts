@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/server-auth'
 import { canManageOperations } from '@/lib/team-access'
 import { activeTeamSession } from '@/lib/team-auth'
 import { locationName } from '@/lib/inventory-location'
+import { resolveEventReferences } from '@/lib/inventory-event-reference'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest) {
     }
 
     let query = admin.from('inventory_events')
-      .select('id,inventory_unit_id,event_type,from_location_type,from_location_id,from_location_name,to_location_type,to_location_id,to_location_name,quantity_delta,reference_type,reference_id,performed_by,reason,occurred_at')
+      .select('id,inventory_unit_id,event_type,from_location_type,from_location_id,from_location_name,to_location_type,to_location_id,to_location_name,quantity_delta,reference_type,reference_id,performed_by,reason,occurred_at,metadata')
       .order('occurred_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit)
     if (unitIds) query = query.in('inventory_unit_id', unitIds)
     if (eventType) query = query.eq('event_type', eventType)
@@ -71,7 +72,8 @@ export async function GET(request: NextRequest) {
     const { data: units, error: unitsError } = ids.length ? await admin.from('inventory_units').select(UNIT_FIELDS).in('id', ids) : { data: [], error: null }
     if (unitsError) throw unitsError
     const unitsById = new Map((units || []).map(unit => [unit.id, unit]))
-    const events = page.map(event => {
+    const resolvedPage = await resolveEventReferences(admin, page)
+    const events = resolvedPage.map(event => {
       const unit = unitsById.get(event.inventory_unit_id)
       return {
         id: event.id, eventType: event.event_type, occurredAt: event.occurred_at,
@@ -79,7 +81,8 @@ export async function GET(request: NextRequest) {
         currentStatus: unit?.status || null, currentLocation: unit ? place(unit.location_type, unit.location_id, unit.location_name) : null,
         from: place(event.from_location_type, event.from_location_id, event.from_location_name),
         to: place(event.to_location_type, event.to_location_id, event.to_location_name),
-        quantityDelta: event.quantity_delta, reference: event.reference_id ? `${event.reference_type || 'ref'} ${event.reference_id}` : null,
+        quantityDelta: event.quantity_delta, reference: event.reference_label,
+        orderNumber: event.order_number, customerName: event.customer_name,
         performedBy: event.performed_by, reason: event.reason,
       }
     })

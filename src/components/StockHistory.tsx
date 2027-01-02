@@ -6,7 +6,7 @@ import { RefreshCw, Search, Truck, X } from 'lucide-react'
 type HistoryEvent = {
   id: string; eventType: string; occurredAt: string; barcode: string | null; itemName: string; size: string | null
   currentStatus: string | null; currentLocation: string | null; from: string | null; to: string | null
-  quantityDelta: number | null; reference: string | null; performedBy: string | null; reason: string | null
+  quantityDelta: number | null; reference: string | null; orderNumber: string | null; customerName: string | null; performedBy: string | null; reason: string | null
 }
 type TransitUnit = { barcode: string; itemName: string; size: string | null; destination: string | null }
 
@@ -109,7 +109,8 @@ export default function StockHistory() {
             <div className="min-w-0">
               <p className="text-sm"><span className={`font-bold ${EVENT_COLORS[event.eventType] || 'text-gray-200'}`}>{EVENT_LABELS[event.eventType] || event.eventType}</span> <span className="font-semibold text-white">{event.itemName}{event.size ? ` · ${event.size}` : ''}</span>{event.quantityDelta ? <span className="text-gray-400"> ({event.quantityDelta > 0 ? '+' : ''}{event.quantityDelta})</span> : null}</p>
               {(event.from || event.to) && <p className="text-xs text-gray-300">{event.from || '—'}{event.to && event.to !== event.from ? ` → ${event.to}` : ''}</p>}
-              {(event.reason || event.reference) && <p className="break-words text-xs text-gray-500">{[event.reason, event.reference].filter(Boolean).join(' · ')}</p>}
+              {(event.customerName || event.orderNumber) && <p className="break-words text-sm font-semibold text-white">{event.eventType === 'sold' && event.customerName ? `Sold to ${event.customerName}` : event.customerName}{event.orderNumber ? `${event.customerName ? ' · ' : ''}Order ${event.orderNumber}` : ''}</p>}
+              {(event.reason || (event.reference && !event.customerName && !event.orderNumber)) && <p className="break-words text-xs text-gray-500">{[event.reason, !event.customerName && !event.orderNumber ? event.reference : null].filter(Boolean).join(' · ')}</p>}
               {event.barcode && <button type="button" onClick={() => showPiece(event.barcode)} title="Show this piece's full history" className="break-all text-left text-xs text-lime-300/80 hover:text-lime-200">{event.barcode}</button>}
             </div>
             <div className="text-xs text-gray-400 sm:text-right">

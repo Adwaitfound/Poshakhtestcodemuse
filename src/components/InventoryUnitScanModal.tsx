@@ -24,6 +24,9 @@ type InventoryEvent = {
   to_location_name?: string | null
   reference_type?: string | null
   reference_id?: string | null
+  order_number?: string | null
+  customer_name?: string | null
+  reference_label?: string | null
 }
 
 export default function InventoryUnitScanModal({
@@ -63,7 +66,7 @@ export default function InventoryUnitScanModal({
                   <div key={`${event.occurred_at}-${index}`} className="rounded-xl border border-gray-800 bg-gray-950/60 p-3 text-xs">
                     <div className="flex justify-between gap-3"><span className="font-bold capitalize text-lime-300">{event.event_type.replaceAll('_', ' ')}</span><span className="text-gray-500">{new Date(event.occurred_at).toLocaleString()}</span></div>
                     <p className="mt-1 text-gray-400">{event.from_location_name || 'Created'} {event.to_location_name ? `-> ${event.to_location_name}` : ''}</p>
-                    {event.reference_id && <p className="mt-1 font-mono text-gray-500">{event.reference_type || 'Reference'}: {event.reference_id}</p>}
+                    {(event.customer_name || event.order_number) ? <p className="mt-1 font-semibold text-lime-200">{event.event_type === 'sold' && event.customer_name ? `Sold to ${event.customer_name}` : event.customer_name}{event.order_number ? `${event.customer_name ? ' · ' : ''}Order ${event.order_number}` : ''}</p> : event.event_type === 'sold' ? <p className="mt-1 text-amber-300">Customer / order number not recorded for this sale</p> : event.reference_label ? <p className="mt-1 text-gray-500">{event.reference_label}</p> : null}
                   </div>
                 ))}
               </div>
