@@ -18,7 +18,7 @@ export function getGarmentMeasurementFields(type: string): string[] {
   if (normalized.includes('suit') || normalized.includes('blazer') || normalized.includes('jacket') || normalized.includes('waistcoat')) {
     return ['Chest', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Jacket Length']
   }
-  if (normalized.includes('kurta')) return GARMENT_MEASUREMENTS.Kurta
+  if (normalized.includes('kurta') || normalized.includes('anarkali') || normalized.includes('angarkha')) return GARMENT_MEASUREMENTS.Kurta
   if (normalized.includes('shirt')) return ['Chest', 'Waist', 'Shoulder', 'Sleeve Length', 'Shirt Length', 'Neck']
   return ['Chest', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Garment Length']
 }
@@ -50,6 +50,15 @@ export const STITCHING_MEASUREMENTS: Record<string, string[]> = {
   'Kurta Set (Salwar)': bottomWithTop(salwarMeasurements, 'Salwar'),
   'Kurta with Trousers': bottomWithTop(trouserMeasurements, 'Trouser'),
   'Kurta Set (Chudidar)': bottomWithTop(chudidarMeasurements, 'Chudidar'),
+  'Kurta with Palazzo': bottomWithTop(['Palazzo Length', 'Waist', 'Hip', 'Bottom'], 'Palazzo'),
+  'Kurta with Salwar': bottomWithTop(salwarMeasurements, 'Salwar'),
+  'Kurta with Chudidar': bottomWithTop(chudidarMeasurements, 'Chudidar'),
+  'Kurta with Farsi': bottomWithTop(['Farsi Length', 'Waist', 'Hip', 'Bottom'], 'Farsi'),
+  'Kurta with Patiala': bottomWithTop(['Patiala Length', 'Waist', 'Hip', 'Bottom'], 'Patiala'),
+  Anarkali: topMeasurements('Anarkali Length'),
+  'Anarkali with Bottom': [...topMeasurements('Anarkali Length'), ...trouserMeasurements.map(field => `Bottom ${field}`)],
+  Angarkha: topMeasurements('Angarkha Length'),
+  'Angarkha with Bottom': [...topMeasurements('Angarkha Length'), ...trouserMeasurements.map(field => `Bottom ${field}`)],
   '3-piece Suit Set': bottomWithTop(trouserMeasurements, 'Trouser'),
 }
 

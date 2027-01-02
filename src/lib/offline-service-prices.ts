@@ -3,6 +3,14 @@ export const DEFAULT_PRICES: Record<string, { basePrice: number; addons: Record<
   'Kurta': { basePrice: 1200, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Neck Depth F', 'Neck Depth B'] },
   'Kurta Set': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Salwar Length', 'Neck Depth F', 'Neck Depth B'] },
   'Kurta with Trousers': { basePrice: 1800, addons: { 'Lining': 100 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Trouser Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Kurta with Palazzo': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Palazzo Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Kurta with Salwar': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Salwar Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Kurta with Chudidar': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Chudidar Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Kurta with Farsi': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Farsi Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Kurta with Patiala': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Kurta Length', 'Patiala Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Anarkali with Bottom': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Anarkali Length', 'Bottom Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Angarkha': { basePrice: 1200, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Angarkha Length', 'Neck Depth F', 'Neck Depth B'] },
+  'Angarkha with Bottom': { basePrice: 1500, addons: { 'Lining': 350 }, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Angarkha Length', 'Bottom Length', 'Neck Depth F', 'Neck Depth B'] },
   'Dress': { basePrice: 1500, addons: {}, measurements: ['Bust', 'Waist', 'Hip', 'Shoulder', 'Sleeve Length', 'Dress Length', 'Neck Depth F', 'Neck Depth B'] },
 }
 
