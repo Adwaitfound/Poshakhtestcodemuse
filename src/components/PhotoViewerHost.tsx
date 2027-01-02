@@ -9,6 +9,7 @@ const PHOTO_HREF = /^(data:image\/|blob:)|\/api\/fc\/order-media\/|\/sb-storage\
 export default function PhotoViewerHost() {
   const dialog = useRef<HTMLDialogElement>(null)
   const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     function onClick(event: MouseEvent) {
@@ -19,6 +20,7 @@ export default function PhotoViewerHost() {
       const image = link.querySelector('img')
       if (!image || !PHOTO_HREF.test(href)) return
       event.preventDefault()
+      setFailed(false)
       setPhoto({ src: link.href || href, alt: image.alt || 'Photo' })
     }
     document.addEventListener('click', onClick, true)
@@ -37,8 +39,10 @@ export default function PhotoViewerHost() {
       onClick={event => { if (event.target === event.currentTarget) setPhoto(null) }}
       className="m-0 h-[100dvh] max-h-none w-screen max-w-none overflow-auto bg-black/95 p-0 backdrop:bg-black/90">
       {photo && <div className="flex min-h-full items-center justify-center p-2 pt-16" onClick={event => { if (event.target === event.currentTarget) setPhoto(null) }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.src} alt={photo.alt} className="max-h-[calc(100dvh-5rem)] max-w-full object-contain" />
+        {failed
+          ? <p className="rounded-2xl bg-white/10 px-6 py-8 text-center text-base font-bold text-white">Photo unavailable<span className="mt-2 block text-sm font-normal text-white/70">This photo could not be loaded. Close and try again, or re-add the photo from Edit order.</span></p>
+          : /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={photo.src} alt={photo.alt} onError={() => setFailed(true)} className="max-h-[calc(100dvh-5rem)] max-w-full object-contain" />}
       </div>}
       <button type="button" autoFocus onClick={() => setPhoto(null)} aria-label="Close photo"
         className="fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex min-h-12 items-center gap-2 rounded-full bg-white px-5 text-base font-bold text-black shadow-lg">

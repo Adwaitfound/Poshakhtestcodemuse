@@ -58,7 +58,7 @@ export default function OrderGlance({ status, statusTone, orderedOn, takenBy, mo
       const reached = Math.max(0, job.steps.indexOf(job.stage === 'Rework' ? 'QC' : job.stage))
       const due = dueStatus(job.dueDate, job.stage)
       return <li key={job.id}><button type="button" onClick={() => onJob?.(job)}>
-        <span className="order-glance-thumb">{job.thumb ? <img src={job.thumb} alt="" /> : (job.type || '?').slice(0, 1)}</span>
+        <span className="order-glance-thumb">{job.thumb ? <img src={job.thumb} alt="" onError={event => { event.currentTarget.style.display = 'none' }} /> : (job.type || '?').slice(0, 1)}</span>
         <span className="order-glance-job"><strong>{job.type || 'Garment'}{(job.quantity || 1) > 1 ? ` × ${job.quantity}` : ''}</strong>
           <span className="order-glance-stage">{job.stage}{job.stage === 'Rework' ? ' · back with tailor' : ''}</span>
           <span className="order-glance-steps" aria-hidden="true">{job.steps.map((name, index) => <i key={name} data-on={index <= reached || undefined} />)}</span></span>

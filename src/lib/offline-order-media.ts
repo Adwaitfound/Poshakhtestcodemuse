@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const OFFLINE_ORDER_MEDIA_BUCKET = 'offline-order-media'
 const INLINE_IMAGE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/
-const MEDIA_URL = /^\/api\/fc\/order-media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
+const MEDIA_URL = /^(?:https?:\/\/[^/]+)?\/api\/fc\/order-media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_REQUEST_IMAGE_BYTES = 24 * 1024 * 1024
@@ -25,10 +25,41 @@ export async function storeOfflineOrderMedia(
 ): Promise<unknown> {
   if (!/^[A-Za-z0-9._-]{1,200}$/.test(orderId)) throw new Error('Invalid order ID for photo storage')
   const uploaded = new Map<string, string>()
+  const rebound = new Map<string, string>()
   let totalBytes = 0
+
+  // A photo captured while adding an order is first registered under the
+  // draft's order ID. If that draft is reopened, repeated or billed under a
+  // different order ID, the saved reference still points at an asset owned by
+  // the old ID and the photo route cannot find its order, so the picture
+  // renders broken. Re-register existing references under the order being
+  // saved now so the reference always belongs to this order.
+  async function rebindReference(id: string): Promise<string> {
+    const cached = rebound.get(id)
+    if (cached) return cached
+    const { data: asset, error } = await admin.from('offline_order_media_assets')
+      .select('id,order_id,object_path,content_type,sha256,byte_size').eq('id', id).maybeSingle()
+    if (error || !asset) return mediaUrl(id)
+    if (asset.order_id === orderId) {
+      rebound.set(id, mediaUrl(id))
+      return mediaUrl(id)
+    }
+    const { data: copy, error: copyError } = await admin.from('offline_order_media_assets').upsert({
+      order_id: orderId,
+      object_path: asset.object_path,
+      content_type: asset.content_type,
+      sha256: asset.sha256,
+      byte_size: asset.byte_size,
+    }, { onConflict: 'order_id,sha256' }).select('id').single()
+    const url = copyError || !copy ? mediaUrl(id) : mediaUrl(copy.id)
+    rebound.set(id, url)
+    return url
+  }
 
   async function visit(item: unknown): Promise<unknown> {
     if (typeof item === 'string') {
+      const reference = item.match(MEDIA_URL)
+      if (reference) return rebindReference(reference[1])
       if (!item.startsWith('data:image/')) return item
       const match = item.match(INLINE_IMAGE)
       if (!match) throw new Error('Only JPEG, PNG or WebP order photos can be saved')

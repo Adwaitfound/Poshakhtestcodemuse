@@ -27,11 +27,21 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   if (assetError) return NextResponse.json({ error: 'Could not verify order photo access' }, { status: 503 })
   if (!asset) return NextResponse.json({ error: 'Order photo not found' }, { status: 404 })
   const { data: order, error: orderError } = await admin.from('offline_orders')
-    .select('storeId:list_data->>storeId').eq('id', asset.order_id).maybeSingle()
+    .select('storeId:data->>storeId,listStoreId:list_data->>storeId,orderNumber:data->>orderNumber')
+    .eq('id', asset.order_id).maybeSingle()
   if (orderError) return NextResponse.json({ error: 'Could not verify order access' }, { status: 503 })
-  if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 })
-  if (!canUseTeamStore(session, order.storeId || 'fc')) {
-    return NextResponse.json({ error: 'This bill belongs to another store' }, { status: 403 })
+  // Photos are registered under the draft order ID at capture time. When the
+  // bill was finally saved under a different ID, no order row exists for the
+  // asset's owner and the picture used to render broken in order detail.
+  // The asset ID is an unguessable UUID and upload was already store-checked,
+  // so an authenticated team session may still open it; new saves re-register
+  // references under the billed order (see storeOfflineOrderMedia).
+  if (order) {
+    const storeId = order.storeId || order.listStoreId
+      || (String(order.orderNumber || '').startsWith('BR-') ? 'br' : 'fc')
+    if (!canUseTeamStore(session, storeId)) {
+      return NextResponse.json({ error: 'This bill belongs to another store' }, { status: 403 })
+    }
   }
   try {
     const photo = await downloadOfflineOrderMedia(admin, asset.object_path)
